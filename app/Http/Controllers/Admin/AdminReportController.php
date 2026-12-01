@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\CommissionRecord;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\TechnicianProfile;
 use Carbon\Carbon;
@@ -72,11 +74,27 @@ class AdminReportController extends Controller
             $profitGrowthPercentage = 100.0;
         }
 
-        // 6. Data Grafik Chart.js Dinamis
+        // 6. Pendapatan Aplikasi dari Komisi Platform (CommissionRecord)
+        $commissionQuery = CommissionRecord::whereBetween('created_at', [$startDate, $endDate])
+            ->whereHas('order', function ($q) {
+                $q->where('payment_status', 'paid')
+                    ->where('status', '!=', Order::STATUS_CANCELLED);
+            });
+
+        $commissionGross = (int) (clone $commissionQuery)->sum('commission_amount');
+        $platformSubsidy = (int) (clone $commissionQuery)->sum('platform_subsidy');
+        $netCommissionIncome = $commissionGross - $platformSubsidy;
+        $settledCommission = (int) (clone $commissionQuery)
+            ->where('settlement_status', CommissionRecord::STATUS_SETTLED)
+            ->sum('commission_amount');
+        $unsettledCommission = max(0, $commissionGross - $settledCommission);
+        $commissionRateDefault = PlatformSetting::get('platform_commission_percent', '5.00');
+
+        // 7. Data Grafik Chart.js Dinamis
         $chartData = $this->buildChartData($startDate, $endDate, $period);
 
-        // 7. Riwayat Transaksi Terbaru dalam Rentang Tanggal
-        $transactions = Payment::with(['order.customer', 'customer'])
+        // 8. Riwayat Transaksi Terbaru dalam Rentang Tanggal
+        $transactions = Payment::with(['order.customer', 'order.commissionRecord', 'customer'])
             ->whereBetween('created_at', [$startDate, $endDate])
             ->latest()
             ->paginate(15)
@@ -93,6 +111,12 @@ class AdminReportController extends Controller
             'gross_revenue' => $grossPaidRevenue,
             'refunded_amount' => $refundedAmount,
             'net_revenue' => $netRevenue,
+            'commission_gross' => $commissionGross,
+            'platform_subsidy' => $platformSubsidy,
+            'net_commission_income' => $netCommissionIncome,
+            'settled_commission' => $settledCommission,
+            'unsettled_commission' => $unsettledCommission,
+            'commission_rate_default' => $commissionRateDefault,
             'profit_growth' => $profitGrowthPercentage,
         ];
 
@@ -209,17 +233,25 @@ class AdminReportController extends Controller
                 'Nama Pelanggan',
                 'Metode Pembayaran',
                 'Nominal (Rp)',
+                'Komisi Aplikasi (Rp)',
+                'Subsidi Promo (Rp)',
+                'Pendapatan Bersih Aplikasi (Rp)',
                 'Status Pembayaran',
                 'Waktu Transaksi',
                 'Waktu Pelunasan',
             ]);
 
-            $payments = Payment::with(['order', 'customer'])
+            $payments = Payment::with(['order.commissionRecord', 'customer'])
                 ->whereBetween('created_at', [$startDate, $endDate])
                 ->latest()
                 ->cursor();
 
             foreach ($payments as $payment) {
+                $comm = $payment->order?->commissionRecord;
+                $commAmt = ($payment->payment_status === Payment::STATUS_PAID && $comm) ? (int) $comm->commission_amount : 0;
+                $subsidyAmt = ($payment->payment_status === Payment::STATUS_PAID && $comm) ? (int) $comm->platform_subsidy : 0;
+                $netAppAmt = $commAmt - $subsidyAmt;
+
                 fputcsv($handle, [
                     $payment->id,
                     $payment->payment_number ?? '-',
@@ -227,6 +259,9 @@ class AdminReportController extends Controller
                     $payment->customer?->name ?? ($payment->order?->customer_name ?? 'Pelanggan'),
                     strtoupper($payment->payment_method),
                     $payment->amount,
+                    $commAmt,
+                    $subsidyAmt,
+                    $netAppAmt,
                     $payment->payment_status,
                     $payment->created_at->format('Y-m-d H:i:s'),
                     $payment->paid_at ? $payment->paid_at->format('Y-m-d H:i:s') : '-',

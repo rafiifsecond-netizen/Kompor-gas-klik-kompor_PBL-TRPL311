@@ -16,6 +16,7 @@ import '../../widgets/animated_fade_slide.dart';
 import '../../widgets/custom_bottom_nav_bar.dart';
 import '../../models/banner_model.dart';
 import '../../repositories/banner_repository.dart';
+import '../../repositories/notification_repository.dart';
 import 'customer_service_detail_screen.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -26,19 +27,19 @@ import 'customer_service_detail_screen.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 const List<_BannerItem> _carouselItems = [
   _BannerItem(
-    assetPath: null, // → 'assets/images/banner1.jpg'
+    assetPath: 'assets/images/banner_promo_servis.jpg',
     title: 'Promo Servis Kompor',
     subtitle: 'Diskon 20% untuk servis pertama Anda!',
     gradient: [AppColors.primary, AppColors.bannerOrange],
   ),
   _BannerItem(
-    assetPath: null, // → 'assets/images/banner2.jpg'
+    assetPath: 'assets/images/banner_teknisi_ahli.jpg',
     title: 'Teknisi Berpengalaman',
     subtitle: 'Garansi pengerjaan hingga 30 hari',
     gradient: [AppColors.bannerNavy, AppColors.bannerBrown],
   ),
   _BannerItem(
-    assetPath: null, // → 'assets/images/banner3.jpg'
+    assetPath: 'assets/images/banner_cek_gas.jpg',
     title: 'Cek Kebocoran Gas',
     subtitle: 'Keamanan rumah Anda prioritas kami',
     gradient: [AppColors.bannerGreen, AppColors.bannerDarkGreen],
@@ -46,8 +47,7 @@ const List<_BannerItem> _carouselItems = [
 ];
 
 // Banner bawah (single, tidak carousel)
-// Ganti null → 'assets/images/banner_bawah.jpg'
-const String? _bannerBottomAsset = null;
+const String _bannerBottomAsset = 'assets/images/banner_kompor_efisien.jpg';
 
 // ─── Warna & konstanta lokal ──────────────────────────────────────────────────
 const _kGrey = AppColors.mutedGrey;
@@ -92,6 +92,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     super.initState();
     _latestCompletedOrder = _loadLatestCompletedOrder();
     _bannersFuture = BannerRepository().getBanners();
+    NotificationRepository().getUnreadCount();
   }
 
   Future<Map<String, dynamic>?> _loadLatestCompletedOrder() async {
@@ -203,17 +204,140 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
                 const SizedBox(height: 24),
 
-                // Banner bawah
-                const Padding(
+                // Banner bawah: Panduan Keamanan & Perawatan Kompor Gas (interaktif)
+                Padding(
                   padding: _kPad,
-                  child: _PhotoBanner(
-                    assetPath: _bannerBottomAsset,
-                    height: 155,
-                    borderRadius: 12,
-                    fallbackGradient: [Color(0xFF0D0D1A), Color(0xFF1A1A3E)],
-                    fallbackIcon: Icons.local_fire_department_rounded,
-                    fallbackLabel: 'Kompor Gas Bersih & Efisien',
-                    overlayDim: 0.18,
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      onTap: () => _showStoveCareGuide(context),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Stack(
+                        children: [
+                          const _PhotoBanner(
+                            assetPath: _bannerBottomAsset,
+                            height: 155,
+                            borderRadius: 12,
+                            fallbackGradient: [
+                              Color(0xFF0D0D1A),
+                              Color(0xFF1A1A3E),
+                            ],
+                            fallbackIcon: Icons.local_fire_department_rounded,
+                            fallbackLabel: 'Kompor Gas Bersih & Efisien',
+                            overlayDim: 0.35,
+                          ),
+                          Positioned.fill(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.black.withValues(alpha: 0.08),
+                                    Colors.black.withValues(alpha: 0.72),
+                                  ],
+                                ),
+                              ),
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.tips_and_updates_rounded,
+                                            size: 13, color: Colors.white),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'Panduan & Keamanan',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      const Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              'Tips Api Biru & Cek Kebocoran Gas',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            SizedBox(height: 2),
+                                            Text(
+                                              'Ketuk untuk lihat panduan perawatan kompor aman di rumah',
+                                              style: TextStyle(
+                                                color: Colors.white70,
+                                                fontSize: 11.5,
+                                              ),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              'Buka',
+                                              style: TextStyle(
+                                                color: AppColors.primary,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            SizedBox(width: 2),
+                                            Icon(Icons.arrow_forward_rounded,
+                                                size: 14,
+                                                color: AppColors.primary),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
 
@@ -226,6 +350,180 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       bottomNavigationBar: CustomBottomNavBar(
         currentIndex: _homeIndex,
         onTap: _onNavTap,
+      ),
+    );
+  }
+
+  void _showStoveCareGuide(BuildContext context) {
+    const tips = [
+      (
+        icon: Icons.local_fire_department_rounded,
+        color: Color(0xFFEA580C),
+        title: 'Api Merah atau Jelaga Hitam',
+        desc:
+            'Bersihkan lubang burner dan cek saluran udara primer. Api merah menandakan pembakaran tidak sempurna dan boros gas.',
+      ),
+      (
+        icon: Icons.warning_amber_rounded,
+        color: Color(0xFFDC2626),
+        title: 'Tercium Bau Gas Menyengat',
+        desc:
+            'Jangan nyalakan listrik atau api. Lepas regulator, buka jendela, dan cek selang serta karet seal dengan air sabun.',
+      ),
+      (
+        icon: Icons.build_circle_outlined,
+        color: Color(0xFF0284C7),
+        title: 'Pemantik Susah Menyala',
+        desc:
+            'Keringkan busi pemantik dari sisa minyak atau air tumpahan, atau ganti baterai pemantik pada kompor tanam.',
+      ),
+      (
+        icon: Icons.verified_user_outlined,
+        color: Color(0xFF16A34A),
+        title: 'Servis Rutin Tiap 6 Bulan',
+        desc:
+            'Pemeriksaan berkala menjaga tekanan gas stabil, selang aman dari keretakan, dan kompor lebih awet.',
+      ),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.tips_and_updates_rounded,
+                      color: AppColors.primary,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Panduan Perawatan Kompor Gas',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Langkah cepat menjaga kompor tetap aman & api biru',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              ...tips.map(
+                (tip) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF9FAFB),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(tip.icon, color: tip.color, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tip.title,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                tip.desc,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  height: 1.4,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.pushNamed(context, AppRoutes.customerCatalog);
+                  },
+                  icon: const Icon(Icons.handyman_rounded, size: 18),
+                  label: const Text(
+                    'Pesan Pengecekan / Servis',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -678,12 +976,52 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
-        IconButton(
-          onPressed: () =>
-              Navigator.pushNamed(context, AppRoutes.customerNotification),
-          icon: const Icon(Icons.notifications_outlined, size: 26),
-          color: Colors.black87,
-          tooltip: 'Notifikasi',
+        ValueListenableBuilder<int>(
+          valueListenable: NotificationRepository.unreadCountNotifier,
+          builder: (context, unreadCount, _) {
+            return IconButton(
+              onPressed: () async {
+                await Navigator.pushNamed(
+                    context, AppRoutes.customerNotification);
+                NotificationRepository().getUnreadCount();
+              },
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(Icons.notifications_outlined, size: 26),
+                  if (unreadCount > 0)
+                    Positioned(
+                      right: -4,
+                      top: -4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 1.5),
+                        constraints: const BoxConstraints(minWidth: 18),
+                        decoration: BoxDecoration(
+                          color: AppColors.danger,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                        child: Text(
+                          unreadCount > 99 ? '99+' : '$unreadCount',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.inter(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              color: Colors.black87,
+              tooltip: unreadCount > 0
+                  ? 'Notifikasi ($unreadCount belum dibaca)'
+                  : 'Notifikasi',
+            );
+          },
         ),
         const SizedBox(width: 4),
         GestureDetector(
@@ -917,21 +1255,36 @@ class _RealServiceGridState extends State<_RealServiceGrid> {
       alignment: WrapAlignment.spaceAround,
       spacing: 12,
       runSpacing: 16,
-      children: _services
-          .map((service) => _ServiceTile(
-                label: service.name,
-                icon: const _WhiteIcon(Icons.build_rounded),
-                onTap: () => Navigator.pushNamed(
-                    context, AppRoutes.customerServiceDetail,
-                    arguments: {
-                      'id': service.id,
-                      'name': service.name,
-                      'description': service.description ?? '',
-                      'hargaMulai': AppConstants.formatCurrency(service.price),
-                      'estimasi': '${service.estimatedDurationMinutes} menit',
-                    }),
-              ))
-          .toList(),
+      children: _services.map((service) {
+        return _ServiceTile(
+          label: service.name,
+          bgColor: service.simpleIconBgColor,
+          borderColor: service.simpleIconColor.withValues(alpha: 0.14),
+          icon: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Image.asset(
+              service.fallbackIconAsset,
+              width: 64,
+              height: 64,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Icon(
+                service.simpleIcon,
+                size: 28,
+                color: service.simpleIconColor,
+              ),
+            ),
+          ),
+          onTap: () => Navigator.pushNamed(
+              context, AppRoutes.customerServiceDetail,
+              arguments: {
+                'id': service.id,
+                'name': service.name,
+                'description': service.description ?? '',
+                'hargaMulai': AppConstants.formatCurrency(service.price),
+                'estimasi': '${service.estimatedDurationMinutes} menit',
+              }),
+        );
+      }).toList(),
     );
   }
 }
@@ -948,11 +1301,15 @@ class _ServiceTile extends StatelessWidget {
   final String label;
   final Widget icon;
   final VoidCallback onTap;
+  final Color? bgColor;
+  final Color? borderColor;
 
   const _ServiceTile({
     required this.label,
     required this.icon,
     required this.onTap,
+    this.bgColor,
+    this.borderColor,
   });
 
   @override
@@ -961,16 +1318,24 @@ class _ServiceTile extends StatelessWidget {
       width: 76,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         child: Column(
           children: [
             Container(
-              width: 68,
-              height: 68,
+              width: 64,
+              height: 64,
               alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: AppColors.primary,
-                shape: BoxShape.circle,
+              decoration: BoxDecoration(
+                color: bgColor ?? AppColors.primaryLight,
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: [
+                  BoxShadow(
+                    color: (borderColor ?? AppColors.primary)
+                        .withValues(alpha: 0.18),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
               child: icon,
             ),

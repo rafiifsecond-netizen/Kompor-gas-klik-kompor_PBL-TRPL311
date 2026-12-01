@@ -1,3 +1,5 @@
+import '../core/constants/api_endpoints.dart';
+
 class UserModel {
   final int id;
   final String name;
@@ -25,6 +27,15 @@ class UserModel {
   bool get isTechnician => role == 'technician';
   bool get isAdmin => role == 'admin';
 
+  static String? _resolveStorageUrl(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    if (raw.startsWith('/storage/')) {
+      final relative = raw.substring('/storage/'.length);
+      return '${ApiEndpoints.baseUrl}/media/$relative';
+    }
+    return raw;
+  }
+
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
       id: json['id'] is int
@@ -34,7 +45,7 @@ class UserModel {
       email: json['email'] as String? ?? '',
       phone: json['phone'] as String?,
       role: json['role'] as String? ?? 'customer',
-      avatarUrl: json['avatar_url'] as String?,
+      avatarUrl: _resolveStorageUrl(json['avatar_url'] as String?),
       address: json['address'] as String?,
       isActive: json['is_active'] == true || json['is_active'] == 1,
       technicianProfile: json['technician_profile'] != null &&
@@ -103,6 +114,8 @@ class TechnicianProfileModel {
   final double? currentLatitude;
   final double? currentLongitude;
   final String? lastLocationUpdatedAt;
+  final String? chatResponseRate;
+  final List<Map<String, dynamic>> offeredServices;
 
   TechnicianProfileModel({
     required this.id,
@@ -123,6 +136,8 @@ class TechnicianProfileModel {
     this.currentLatitude,
     this.currentLongitude,
     this.lastLocationUpdatedAt,
+    this.chatResponseRate,
+    this.offeredServices = const [],
   });
 
   /// Reads both the Laravel column names (years_of_experience, rating_avg,
@@ -154,8 +169,21 @@ class TechnicianProfileModel {
       currentLatitude: _toDouble(json['current_latitude']),
       currentLongitude: _toDouble(json['current_longitude']),
       lastLocationUpdatedAt: json['last_location_updated_at']?.toString(),
+      chatResponseRate: json['chat_response_rate']?.toString(),
+      offeredServices: json['services'] is List
+          ? (json['services'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .where((e) => _toBool(e['is_offered']))
+              .toList()
+          : const [],
     );
   }
+
+  List<int> get offeredServiceIds => offeredServices
+      .map((s) => _toInt(s['service_item_id'] ?? s['service_item']?['id']))
+      .where((id) => id > 0)
+      .toList();
 
   bool get isApproved => status == 'approved' || isVerified;
   bool get isPending => status == 'pending' && !isVerified;

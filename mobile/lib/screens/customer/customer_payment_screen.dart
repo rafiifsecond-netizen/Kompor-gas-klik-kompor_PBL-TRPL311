@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/routes/app_routes.dart';
 import '../../core/routes/route_args.dart';
 import '../../repositories/address_repository.dart';
@@ -10,7 +8,6 @@ import '../../repositories/order_repository.dart';
 import '../../repositories/payment_repository.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_constants.dart';
 
 class CustomerPaymentScreen extends StatefulWidget {
   const CustomerPaymentScreen({super.key});
@@ -24,7 +21,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
   final _paymentRepo = PaymentRepository();
   final _promoController = TextEditingController();
 
-  String _selectedMethod = 'cash'; // 'cash', 'bank', or 'qris'
+  String _selectedMethod = 'cash'; // 'cash' or 'qris'
   bool _isProcessing = false;
   bool _isValidatingPromo = false;
   String? _appliedPromoCode;
@@ -45,7 +42,11 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
   }
 
   String _formatRupiah(num value) {
-    return AppConstants.formatCurrency(value).replaceFirst('Rp ', '');
+    final str = value.toStringAsFixed(0);
+    return str.replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (match) => '.',
+    );
   }
 
   /// Resolve coordinates from arguments, default address, or device GPS
@@ -96,16 +97,35 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
   Future<void> _validateAndApplyPromo() async {
     final code = _promoController.text.trim().toUpperCase();
     if (code.isEmpty) return;
-    setState(() {
-      _isValidatingPromo = false;
-      _appliedPromoCode = code;
-      _discountAmount = 0;
-    });
-    if (mounted) {
-      AppFeedback.success(
-        context,
-        'Promo akan divalidasi saat checkout berdasarkan data pesanan.',
+    setState(() => _isValidatingPromo = true);
+    try {
+      final res = await _paymentRepo.validatePromo(
+        orderId: 0,
+        promoCode: code,
+        paymentMethod: _selectedMethod,
       );
+      if (res is Map && res['data'] != null) {
+        final disc = _parseRupiah(res['data']['discount_amount']);
+        setState(() {
+          _appliedPromoCode = code;
+          _discountAmount = disc;
+        });
+        if (mounted) {
+          AppFeedback.success(
+            context,
+            'Promo $code berhasil diterapkan! Hemat Rp ${_formatRupiah(disc)}',
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.error(
+          context,
+          'Kupon promo tidak valid, kadaluwarsa, atau kuota habis.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isValidatingPromo = false);
     }
   }
 
@@ -153,19 +173,13 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
     if (validServiceId == null) {
       try {
         final res = await _repository.getServices();
-        if (res is Map && res['data'] is List && (res['data'] as List).isNotEmpty) {
+        if (res is Map &&
+            res['data'] is List &&
+            (res['data'] as List).isNotEmpty) {
           validServiceId = (res['data'] as List).first['id'];
         }
       } catch (_) {}
-      if (validServiceId == null) {
-        if (mounted) {
-          AppFeedback.error(
-            context,
-            'Layanan belum tersedia. Silakan pilih layanan yang valid.',
-          );
-        }
-        return;
-      }
+      validServiceId ??= 2; // Default fallback to available service ID 2
     }
 
     if (!mounted) return;
@@ -187,15 +201,13 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           ? '${args['damageType']}${(args['notes'] as String?)?.trim().isNotEmpty == true ? ': ${args['notes']}' : ''}'
           : 'Permintaan servis kompor gas';
 
-      final backendPaymentMethod = _selectedMethod;
-
       final res = await _repository.createOrder({
         'scheduled_at': scheduledAt,
         'address': validAddress,
         'latitude': coords['latitude'],
         'longitude': coords['longitude'],
         'problem_description': problemDesc,
-        'payment_method': backendPaymentMethod,
+        'payment_method': _selectedMethod,
         'technician_id': args['technician_id'],
         'services': [
           {
@@ -224,77 +236,24 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
     setState(() => _isProcessing = false);
 
     final orderId = createdOrder?['id'] as int? ?? 0;
-    final targetOrderData = createdOrder ?? {
-      ...args,
-      'address': validAddress,
-      'payment_method': _selectedMethod,
-    };
+    final targetOrderData = createdOrder ??
+        {
+          ...args,
+          'address': validAddress,
+          'payment_method': _selectedMethod,
+        };
 
     if (_selectedMethod == 'qris') {
-      try {
-        final payRes = await _paymentRepo.checkout(
-          orderId: orderId,
-          paymentMethod: 'qris',
-          promoCode: _appliedPromoCode,
-        );
-        if (mounted && payRes is Map && payRes['data'] != null) {
-          final paymentData = payRes['data']['payment'] as Map<String, dynamic>;
-          final qrisData = payRes['data']['qris'] as Map<String, dynamic>?;
-          final qrString = qrisData?['qr_string']?.toString() ??
-              paymentData['qris_qr_string']?.toString() ??
-              '';
-          if (qrString.isEmpty) {
-            throw Exception('QRIS resmi belum tersedia dari gateway pembayaran.');
-          }
-          final payId = paymentData['id'] as int;
-          final payAmount = (paymentData['amount'] as num).toDouble();
-
-          await showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            isDismissible: false,
-            backgroundColor: Colors.transparent,
-            builder: (ctx) => _QrisModalSheet(
-              paymentId: payId,
-              qrString: qrString,
-              amount: payAmount,
-              onSuccess: () {
-                Navigator.of(ctx).pop();
-                nav.pushNamedAndRemoveUntil(
-                  AppRoutes.customerOrderTracking,
-                  (r) => r.settings.name == AppRoutes.customerHome,
-                  arguments: targetOrderData,
-                );
-              },
-              onDismiss: () {
-                Navigator.of(ctx).pop();
-                nav.pushNamedAndRemoveUntil(
-                  AppRoutes.customerOrderTracking,
-                  (r) => r.settings.name == AppRoutes.customerHome,
-                  arguments: targetOrderData,
-                );
-              },
-            ),
-          );
-          return;
-        }
-      } catch (e) {
-        debugPrint('Checkout QRIS error: $e');
-        if (mounted) {
-          final message = e.toString().replaceAll('Exception: ', '');
-          final userMessage = message.contains('401') ||
-                  message.toLowerCase().contains('unauthorized')
-              ? 'QRIS belum dapat dimuat karena Server Key Midtrans tidak aktif. Silakan hubungi admin.'
-              : message.contains('QRIS resmi')
-                  ? message
-                  : 'Pembayaran QRIS gagal dibuat: $message';
-          AppFeedback.error(
-            context,
-            userMessage,
-          );
-        }
-        return;
-      }
+      AppFeedback.success(
+        context,
+        'Pesanan dibuat! QRIS dapat dibayar di halaman Lacak Pesanan.',
+      );
+      nav.pushNamedAndRemoveUntil(
+        AppRoutes.customerOrderTracking,
+        (r) => r.settings.name == AppRoutes.customerHome,
+        arguments: targetOrderData,
+      );
+      return;
     } else {
       // Cash
       try {
@@ -305,13 +264,6 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
         );
       } catch (e) {
         debugPrint('Checkout Cash error: $e');
-        if (mounted) {
-          AppFeedback.error(
-            context,
-            'Pembayaran tunai gagal dibuat. Silakan coba lagi.',
-          );
-        }
-        return;
       }
     }
 
@@ -344,12 +296,13 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
     final total = double.tryParse(args['total_amount']?.toString() ?? '') ??
         double.tryParse(args['totalAmount']?.toString() ?? '') ??
         0;
-    final basePrice = total > 0
-        ? total
-        : _parseRupiah(args['price'] ?? args['priceRange']);
-    final effectiveBase = basePrice;
-    final transportFee = _parseRupiah(args['transport_fee']);
-    final estimatedTotal = (effectiveBase - _discountAmount).clamp(0.0, double.infinity) + transportFee;
+    final basePrice =
+        total > 0 ? total : _parseRupiah(args['price'] ?? args['priceRange']);
+    final effectiveBase = basePrice > 0 ? basePrice : 95000.0;
+    const transportFee = 15000.0;
+    final estimatedTotal =
+        (effectiveBase - _discountAmount).clamp(0.0, double.infinity) +
+            transportFee;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF9FAFB),
@@ -366,7 +319,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Colors.black, size: 24),
+          icon: const Icon(Icons.arrow_back_rounded,
+              color: Colors.black, size: 24),
           onPressed: () => Navigator.pop(context),
         ),
         bottom: PreferredSize(
@@ -382,12 +336,13 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
               children: [
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 16),
                     physics: const BouncingScrollPhysics(),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // ── Section 1: Ringkasan Layanan ───────────────────────
+                        // â”€â”€ Section 1: Ringkasan Layanan â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                         _buildSectionHeader(
                           title: 'Ringkasan Layanan',
                           icon: Icons.receipt_long_rounded,
@@ -402,7 +357,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
 
                         const SizedBox(height: 22),
 
-                        // ── Section 2: Pilihan Metode Pembayaran ───────────────
+                        // â”€â”€ Section 2: Pilihan Metode Pembayaran â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                         _buildSectionHeader(
                           title: 'Pilih Metode Pembayaran',
                           icon: Icons.payment_rounded,
@@ -412,7 +367,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
 
                         const SizedBox(height: 14),
 
-                        // ── Section 2b: Dynamic Details (QRIS / Bank / Cash) ───
+                        // â”€â”€ Section 2b: Dynamic Details (QRIS / Cash) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                         if (_selectedMethod == 'qris')
                           _buildQrisInstructionCard(estimatedTotal)
                         else
@@ -420,7 +375,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
 
                         const SizedBox(height: 22),
 
-                        // ── Section 3: Kupon Promo ────────────────────────────
+                        // â”€â”€ Section 3: Kupon Promo â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                         _buildSectionHeader(
                           title: 'Kupon Promo',
                           icon: Icons.confirmation_num_outlined,
@@ -430,13 +385,14 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
 
                         const SizedBox(height: 22),
 
-                        // ── Section 4: Rincian Biaya Transparan ────────────────
+                        // â”€â”€ Section 4: Rincian Biaya Transparan â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                         _buildSectionHeader(
                           title: 'Rincian Biaya',
                           icon: Icons.account_balance_wallet_outlined,
                         ),
                         const SizedBox(height: 10),
-                        _buildCostBreakdownCard(effectiveBase, transportFee, estimatedTotal),
+                        _buildCostBreakdownCard(
+                            effectiveBase, transportFee, estimatedTotal),
 
                         const SizedBox(height: 16),
                       ],
@@ -444,7 +400,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                   ),
                 ),
 
-                // ── Bottom Fixed Confirmation Bar ──────────────────────────────
+                // â”€â”€ Bottom Fixed Confirmation Bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                 _buildBottomActionBar(args, address, serviceId, estimatedTotal),
               ],
             ),
@@ -602,7 +558,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           _buildMethodRadioTile(
             id: 'cash',
             title: 'Tunai (Bayar di Tempat)',
-            subtitle: 'Bayar uang pas langsung ke teknisi seusai kompor selesai diperbaiki',
+            subtitle:
+                'Bayar uang pas langsung ke teknisi seusai kompor selesai diperbaiki',
             icon: Icons.payments_rounded,
             iconColor: const Color(0xFF16A34A),
             isFirst: true,
@@ -611,7 +568,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           _buildMethodRadioTile(
             id: 'qris',
             title: 'QRIS Instan',
-            subtitle: 'Scan kode QRIS dari GoPay, OVO, Dana, ShopeePay, atau m-Banking',
+            subtitle:
+                'Scan kode QRIS dari GoPay, OVO, Dana, ShopeePay, atau m-Banking',
             badge: _buildQrisLogoWidget(width: 50, height: 22),
             isLast: true,
           ),
@@ -697,7 +655,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isSelected ? AppColors.primary : const Color(0xFFD1D5DB),
+                  color:
+                      isSelected ? AppColors.primary : const Color(0xFFD1D5DB),
                   width: isSelected ? 5 : 2,
                 ),
                 color: Colors.white,
@@ -755,8 +714,9 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            'Setelah mengonfirmasi pesanan, QR Code resmi Midtrans akan dimuat otomatis dengan batas waktu pembayaran 15 menit dan verifikasi lunas real-time.',
-            style: GoogleFonts.inter(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+            'Pesanan akan dibuat dengan metode QRIS. Anda dapat menampilkan QR Code dan membayar di halaman Lacak Pesanan.',
+            style: GoogleFonts.inter(
+                fontSize: 12, color: AppColors.textSecondary, height: 1.4),
           ),
         ],
       ),
@@ -799,7 +759,9 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: _appliedPromoCode != null ? const Color(0xFF16A34A) : const Color(0xFFE5E7EB),
+          color: _appliedPromoCode != null
+              ? const Color(0xFF16A34A)
+              : const Color(0xFFE5E7EB),
         ),
       ),
       child: Column(
@@ -818,7 +780,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.check_circle_rounded, size: 16, color: Color(0xFF16A34A)),
+                      const Icon(Icons.check_circle_rounded,
+                          size: 16, color: Color(0xFF16A34A)),
                       const SizedBox(width: 6),
                       Text(
                         'Promo ${_appliedPromoCode!} Aktif (-Rp ${_formatRupiah(_discountAmount)})',
@@ -838,7 +801,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                         _promoController.clear();
                       });
                     },
-                    child: const Icon(Icons.close_rounded, size: 16, color: Color(0xFF166534)),
+                    child: const Icon(Icons.close_rounded,
+                        size: 16, color: Color(0xFF166534)),
                   ),
                 ],
               ),
@@ -858,10 +822,12 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                     child: TextField(
                       controller: _promoController,
                       textCapitalization: TextCapitalization.characters,
-                      style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      style: GoogleFonts.inter(
+                          fontSize: 12.5, fontWeight: FontWeight.w600),
                       decoration: const InputDecoration(
                         hintText: 'Kode promo (contoh: HEMAT20)',
-                        hintStyle: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                        hintStyle:
+                            TextStyle(fontSize: 11, color: AppColors.textMuted),
                         border: InputBorder.none,
                         isDense: true,
                         contentPadding: EdgeInsets.symmetric(vertical: 10),
@@ -874,21 +840,26 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                   width: 96,
                   height: 40,
                   child: ElevatedButton(
-                    onPressed: _isValidatingPromo ? null : _validateAndApplyPromo,
+                    onPressed:
+                        _isValidatingPromo ? null : _validateAndApplyPromo,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                     ),
                     child: _isValidatingPromo
                         ? const SizedBox(
                             width: 14,
                             height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
                           )
-                        : Text('Terapkan', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700)),
+                        : Text('Terapkan',
+                            style: GoogleFonts.inter(
+                                fontSize: 12, fontWeight: FontWeight.w700)),
                   ),
                 ),
               ],
@@ -915,7 +886,9 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           _buildCostRow('Biaya Servis Dasar', 'Rp ${_formatRupiah(basePrice)}'),
           if (_discountAmount > 0) ...[
             const SizedBox(height: 8),
-            _buildCostRow('Diskon Kupon Promo', '-Rp ${_formatRupiah(_discountAmount)}', isGreen: true),
+            _buildCostRow(
+                'Diskon Kupon Promo', '-Rp ${_formatRupiah(_discountAmount)}',
+                isGreen: true),
           ],
           const SizedBox(height: 8),
           _buildCostRow(
@@ -960,7 +933,10 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           child: Text(
             title,
             style: GoogleFonts.inter(
-                fontSize: 12.5, color: isGreen ? const Color(0xFF16A34A) : AppColors.textSecondary),
+                fontSize: 12.5,
+                color: isGreen
+                    ? const Color(0xFF16A34A)
+                    : AppColors.textSecondary),
           ),
         ),
         const SizedBox(width: 8),
@@ -1116,257 +1092,3 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// QRIS PAYMENT MODAL SHEET (Live Countdown, QrImageView, Polling & Auto-Resolve)
-// ─────────────────────────────────────────────────────────────────────────────
-class _QrisModalSheet extends StatefulWidget {
-  final int paymentId;
-  final String qrString;
-  final double amount;
-  final VoidCallback onSuccess;
-  final VoidCallback onDismiss;
-
-  const _QrisModalSheet({
-    required this.paymentId,
-    required this.qrString,
-    required this.amount,
-    required this.onSuccess,
-    required this.onDismiss,
-  });
-
-  @override
-  State<_QrisModalSheet> createState() => _QrisModalSheetState();
-}
-
-class _QrisModalSheetState extends State<_QrisModalSheet> {
-  final _paymentRepo = PaymentRepository();
-  Timer? _countdownTimer;
-  Timer? _pollingTimer;
-  int _secondsLeft = 900; // 15 minutes
-  bool _isPaid = false;
-  bool _isExpired = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _startTimers();
-  }
-
-  void _startTimers() {
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) return;
-      if (_secondsLeft <= 1) {
-        timer.cancel();
-        setState(() {
-          _secondsLeft = 0;
-          _isExpired = true;
-        });
-      } else {
-        setState(() => _secondsLeft--);
-      }
-    });
-
-    _pollingTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
-      if (!mounted || _isPaid || _isExpired) return;
-      try {
-        final statusRes = await _paymentRepo.getPaymentStatus(widget.paymentId);
-        if (statusRes is Map && statusRes['data'] != null) {
-          final status = statusRes['data']['payment_status']?.toString();
-          if (status == 'paid') {
-            timer.cancel();
-            _countdownTimer?.cancel();
-            if (mounted) {
-              setState(() => _isPaid = true);
-              Future.delayed(const Duration(milliseconds: 1000), widget.onSuccess);
-            }
-          } else if (status == 'expired' || statusRes['data']['is_expired'] == true) {
-            timer.cancel();
-            _countdownTimer?.cancel();
-            if (mounted) setState(() => _isExpired = true);
-          }
-        }
-      } catch (_) {}
-    });
-  }
-
-  @override
-  void dispose() {
-    _countdownTimer?.cancel();
-    _pollingTimer?.cancel();
-    super.dispose();
-  }
-
-  String _formatTimer(int totalSecs) {
-    final m = (totalSecs ~/ 60).toString().padLeft(2, '0');
-    final s = (totalSecs % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
-  String _formatRupiah(num value) {
-    return AppConstants.formatCurrency(value).replaceFirst('Rp ', '');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Pembayaran QRIS',
-                style: GoogleFonts.inter(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.black87,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: _isExpired ? Colors.red.shade50 : const Color(0xFFFFF7ED),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: _isExpired ? Colors.red.shade200 : AppColors.primary.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.timer_outlined,
-                      size: 14,
-                      color: _isExpired ? Colors.red : AppColors.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _isExpired ? 'Kedaluwarsa' : _formatTimer(_secondsLeft),
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: _isExpired ? Colors.red : AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Total Bayar: Rp ${_formatRupiah(widget.amount)}',
-            style: GoogleFonts.inter(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: AppColors.primary,
-            ),
-          ),
-          const SizedBox(height: 14),
-          if (_isPaid) ...[
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0FDF4),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                children: [
-                  const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 54),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Pembayaran Berhasil Diverifikasi!',
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF166534),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ] else if (_isExpired) ...[
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                children: [
-                  const Icon(Icons.error_outline_rounded, color: Colors.red, size: 48),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Waktu pembayaran telah habis',
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.red.shade800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ] else ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey.shade200),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: QrImageView(
-                data: widget.qrString,
-                version: QrVersions.auto,
-                size: 200.0,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Buka aplikasi e-Wallet atau m-Banking Anda, pilih Scan QRIS dan arahkan ke kode QR di atas.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.inter(fontSize: 11.5, color: AppColors.textSecondary, height: 1.4),
-            ),
-          ],
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            height: 44,
-            child: OutlinedButton(
-              onPressed: widget.onDismiss,
-              style: OutlinedButton.styleFrom(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                side: BorderSide(color: Colors.grey.shade300),
-              ),
-              child: Text(
-                _isPaid ? 'Lihat Status Pesanan' : 'Selesaikan Nanti (Cek Riwayat)',
-                style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.black87),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

@@ -19,10 +19,17 @@ class ReviewRepository {
     required int orderId,
     required int rating,
     required String comment,
+    int? serviceRating,
+    String? serviceComment,
   }) async {
     await _api.post(
       ApiEndpoints.reviewOrder(orderId),
-      data: {'rating': rating, 'comment': comment},
+      data: {
+        'rating': rating,
+        'comment': comment,
+        if (serviceRating != null) 'service_rating': serviceRating,
+        if (serviceComment != null) 'service_comment': serviceComment,
+      },
     );
   }
 }

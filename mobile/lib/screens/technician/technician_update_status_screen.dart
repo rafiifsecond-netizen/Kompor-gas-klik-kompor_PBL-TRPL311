@@ -17,6 +17,7 @@ class _TechnicianUpdateStatusScreenState
     extends State<TechnicianUpdateStatusScreen> {
   final _repository = OrderRepository();
   int _selectedStatusIndex = 1;
+  bool _initializedSelection = false;
   bool _isSaving = false;
 
   final List<String> _statuses = [
@@ -34,6 +35,24 @@ class _TechnicianUpdateStatusScreenState
     'in_progress',
     'completed',
   ];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initializedSelection) return;
+    _initializedSelection = true;
+    final rawArgs = RouteArgs.of<OrderModel>(context) ?? RouteArgs.map(context);
+    final Map<String, dynamic> args = rawArgs is OrderModel
+        ? rawArgs.toJson()
+        : (rawArgs is Map<String, dynamic> ? rawArgs : {});
+    final currentStatus = args['status']?.toString();
+    final currentIdx = _statusApiCodes.indexOf(currentStatus ?? '');
+    if (currentIdx >= 0 && currentIdx + 1 < _statusApiCodes.length) {
+      _selectedStatusIndex = currentIdx + 1;
+    } else if (currentIdx >= 0) {
+      _selectedStatusIndex = currentIdx;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -260,6 +279,18 @@ class _TechnicianUpdateStatusScreenState
                               .updateStatus(orderId, {'status': selectedCode});
                         } catch (e) {
                           debugPrint('Update status error: $e');
+                          if (!mounted) return;
+                          setState(() => _isSaving = false);
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Gagal memperbarui status: ${e.toString().replaceFirst('Exception: ', '')}',
+                              ),
+                              backgroundColor: Colors.red.shade600,
+                            ),
+                          );
+                          return;
                         }
 
                         if (!mounted) return;

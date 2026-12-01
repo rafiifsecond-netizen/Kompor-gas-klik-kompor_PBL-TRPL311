@@ -16,6 +16,7 @@ use App\Services\Payment\FinancialCalculator;
 use App\Services\Payment\PaymentService;
 use App\Services\Payment\PromoService;
 use App\Services\Payment\WalletService;
+use App\Services\Payment\CommissionService;
 use App\Services\TravelFeeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -66,6 +67,7 @@ class OrderController extends Controller
         $query = Order::with([
             'items.serviceItem',
             'additionalCosts',
+            'commissionRecord',
             'technician' => function ($q) {
                 $q->select('id', 'name', 'phone', 'avatar_url')
                     ->with('technicianProfile');
@@ -280,6 +282,7 @@ class OrderController extends Controller
             'customer',
             'statusLogs.actor:id,name,role',
             'payment',
+            'commissionRecord',
             'review',
             'additionalCosts',
         ])->findOrFail($id);
@@ -372,6 +375,16 @@ class OrderController extends Controller
             $order->discount = $calculation->discountAmount;
             $order->total_amount = $calculation->paymentAmount;
             $order->save();
+
+            $existingCommission = CommissionRecord::where('order_id', $order->id)->first();
+            if ($order->technician_id && (! $existingCommission || $existingCommission->settlement_status !== CommissionRecord::STATUS_SETTLED)) {
+                $activePayment = $order->activePayment()->first();
+                app(CommissionService::class)->createCommissionRecord(
+                    order: $order,
+                    paymentMethod: $activePayment?->payment_method ?? (string) $order->payment_method,
+                    payment: $activePayment,
+                );
+            }
 
             ActivityLog::logEvent(
                 eventName: 'order.services.updated',
@@ -531,6 +544,13 @@ class OrderController extends Controller
                 }
                 $order->fill($orderData);
 
+                $activePayment = $order->activePayment()->first();
+                app(CommissionService::class)->createCommissionRecord(
+                    order: $order,
+                    paymentMethod: $activePayment?->payment_method ?? (string) $order->payment_method,
+                    payment: $activePayment,
+                );
+
                 Chat::firstOrCreate(
                     ['order_id' => $order->id],
                     [
@@ -595,18 +615,22 @@ class OrderController extends Controller
                     $activePayment = $order->activePayment;
                     if ($techUser && $activePayment && $activePayment->payment_status === Payment::STATUS_PAID && $activePayment->payment_method === 'qris') {
                         $commissionRecord = CommissionRecord::where('order_id', $order->id)->first();
-                        $netIncome = $commissionRecord ? (int) $commissionRecord->technician_net_income : (int) $activePayment->amount;
-                        app(WalletService::class)->releaseEscrowToBalance(
-                            technician: $techUser,
-                            order: $order,
-                            technicianNetIncome: $netIncome,
-                            escrowAmountToRelease: (int) $activePayment->amount
-                        );
-                        if ($commissionRecord) {
-                            $commissionRecord->update([
-                                'settlement_status' => \App\Models\CommissionRecord::STATUS_SETTLED,
-                                'settled_at' => now(),
-                            ]);
+                        $alreadySettled = $commissionRecord &&
+                            $commissionRecord->settlement_status === CommissionRecord::STATUS_SETTLED;
+                        if (! $alreadySettled) {
+                            $netIncome = $commissionRecord ? (int) $commissionRecord->technician_net_income : (int) $activePayment->amount;
+                            app(WalletService::class)->releaseEscrowToBalance(
+                                technician: $techUser,
+                                order: $order,
+                                technicianNetIncome: $netIncome,
+                                escrowAmountToRelease: (int) $activePayment->amount
+                            );
+                            if ($commissionRecord) {
+                                $commissionRecord->update([
+                                    'settlement_status' => CommissionRecord::STATUS_SETTLED,
+                                    'settled_at' => now(),
+                                ]);
+                            }
                         }
                     }
                 }
@@ -829,7 +853,7 @@ class OrderController extends Controller
         }
 
         $validated = $request->validate([
-            'payment_method' => ['required', 'string', 'in:cash,qris,transfer'],
+            'payment_method' => ['required', 'string', 'in:cash,qris'],
             'promo_code' => ['nullable', 'string', 'max:30'],
             'sender_bank_name' => ['nullable', 'string', 'max:50'],
             'proof_url' => ['nullable', 'string'],

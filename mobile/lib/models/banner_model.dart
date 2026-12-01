@@ -1,3 +1,5 @@
+import '../core/constants/api_endpoints.dart';
+
 class BannerModel {
   final int id;
   final String title;
@@ -26,8 +28,12 @@ class BannerModel {
   factory BannerModel.fromJson(Map<String, dynamic> json) {
     String img = (json['formatted_image_url'] ?? json['image_url'] ?? '').toString();
     if (img.startsWith('/storage/')) {
-      // Local development fallback
-      img = 'http://10.0.2.2:8000$img';
+      final relative = img.substring('/storage/'.length);
+      img = '${ApiEndpoints.baseUrl}/media/$relative';
+    } else if (img.contains('/storage/')) {
+      final idx = img.indexOf('/storage/');
+      final relative = img.substring(idx + '/storage/'.length);
+      img = '${ApiEndpoints.baseUrl}/media/$relative';
     }
 
     return BannerModel(

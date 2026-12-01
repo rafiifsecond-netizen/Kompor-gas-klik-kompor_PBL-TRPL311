@@ -52,6 +52,58 @@ class KlikKomporApiTest extends TestCase
             ->assertJsonFragment(['name' => 'Agus Priyanto']);
     }
 
+    public function test_technician_search_filters_available_service_and_sorts_by_distance(): void
+    {
+        $technician = User::where('email', 'agus.teknisi@klikkompor.com')->firstOrFail();
+        $service = ServiceItem::where('name', 'Servis Kompor Tanam (Api Merah / Mati)')
+            ->firstOrFail();
+
+        $response = $this->getJson('/api/v1/technicians?'.http_build_query([
+            'available_only' => true,
+            'latitude' => -6.229728,
+            'longitude' => 106.85585,
+            'service_id' => $service->id,
+        ]));
+
+        $response->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $technician->id);
+        $this->assertEquals(0.0, $response->json('data.0.distance_km'));
+
+        $technician->technicianProfile()->update(['is_available' => false]);
+
+        $this->getJson('/api/v1/technicians?'.http_build_query([
+            'available_only' => true,
+            'latitude' => -6.229728,
+            'longitude' => 106.85585,
+            'service_id' => $service->id,
+        ]))
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_available_technician_without_gps_location_can_still_be_selected(): void
+    {
+        $technician = User::where('email', 'agus.teknisi@klikkompor.com')->firstOrFail();
+        $service = ServiceItem::where('name', 'Servis Kompor Tanam (Api Merah / Mati)')
+            ->firstOrFail();
+        $technician->technicianProfile()->update([
+            'current_latitude' => null,
+            'current_longitude' => null,
+        ]);
+
+        $this->getJson('/api/v1/technicians?'.http_build_query([
+            'available_only' => true,
+            'latitude' => -6.229728,
+            'longitude' => 106.85585,
+            'service_id' => $service->id,
+        ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $technician->id)
+            ->assertJsonPath('data.0.distance_km', null);
+    }
+
     public function test_user_can_login_and_receive_token(): void
     {
         $response = $this->postJson('/api/v1/auth/login', [

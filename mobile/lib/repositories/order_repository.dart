@@ -77,4 +77,16 @@ class OrderRepository {
   Future<dynamic> addAdditionalCost(int id, Map<String, dynamic> data) async {
     return _api.post(ApiEndpoints.additionalCosts(id), data: data);
   }
+
+  Future<dynamic> approveAdditionalCost(int orderId, int costId) async {
+    return _api.patch(ApiEndpoints.approveAdditionalCost(orderId, costId));
+  }
+
+  Future<dynamic> rejectAdditionalCost(int orderId, int costId,
+      {String? reason}) async {
+    return _api.patch(
+      ApiEndpoints.rejectAdditionalCost(orderId, costId),
+      data: reason != null ? {'reason': reason} : {},
+    );
+  }
 }

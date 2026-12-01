@@ -75,6 +75,9 @@
                 <a href="{{ route('admin.dashboard_management') }}" class="flex items-center gap-4 px-5 py-3.5 rounded-xl text-white/70 hover:bg-white/10 hover:text-white font-bold transition">
                     <i data-lucide="image" class="w-5 h-5"></i> Banner Dashboard
                 </a>
+                <a href="{{ route('admin.vouchers') }}" class="flex items-center gap-4 px-5 py-3.5 rounded-xl text-white/70 hover:bg-white/10 hover:text-white font-bold transition">
+                    <i data-lucide="ticket" class="w-5 h-5"></i> Voucher
+                </a>
                 <a href="{{ route('admin.settings') }}" class="flex items-center gap-4 px-5 py-3.5 rounded-xl text-white/70 hover:bg-white/10 hover:text-white font-bold transition">
                     <i data-lucide="settings" class="w-5 h-5"></i> Pengaturan
                 </a>
@@ -208,6 +211,11 @@
                         </p>
                     </div>
                     <div class="flex flex-wrap gap-3">
+                        <div class="bg-white/10 backdrop-blur-md px-5 py-3.5 rounded-2xl border border-emerald-400/30">
+                            <span class="text-[11px] text-emerald-300 font-semibold block">Pendapatan Aplikasi (Komisi {{ $stats['commission_rate_default'] }}%)</span>
+                            <span class="text-xl font-extrabold text-emerald-400">Rp {{ number_format($stats['net_commission_income'], 0, ',', '.') }}</span>
+                            <span class="text-[10px] text-slate-300 block mt-0.5">Bruto: Rp {{ number_format($stats['commission_gross'], 0, ',', '.') }} · Subsidi: Rp {{ number_format($stats['platform_subsidy'], 0, ',', '.') }}</span>
+                        </div>
                         <div class="bg-white/10 backdrop-blur-md px-5 py-3.5 rounded-2xl border border-white/10">
                             <span class="text-[11px] text-slate-300 block">Pesanan Selesai</span>
                             <span class="text-xl font-bold text-white">{{ number_format($stats['completed_orders']) }} Order</span>
@@ -228,9 +236,9 @@
                     <span class="text-[10px] text-slate-400">Dalam periode filter</span>
                 </div>
                 <div class="bg-white/90 backdrop-blur-md p-5 rounded-2xl border border-orange-100 shadow-sm">
-                    <span class="text-[11px] font-bold text-emerald-600 block uppercase">Pendapatan Bersih</span>
-                    <h3 class="text-lg font-extrabold text-emerald-700 mt-1">Rp {{ number_format($stats['net_revenue'], 0, ',', '.') }}</h3>
-                    <span class="text-[10px] text-slate-400">Lunas - Refund</span>
+                    <span class="text-[11px] font-bold text-emerald-600 block uppercase">Pendapatan Komisi Aplikasi</span>
+                    <h3 class="text-lg font-extrabold text-emerald-700 mt-1">Rp {{ number_format($stats['net_commission_income'], 0, ',', '.') }}</h3>
+                    <span class="text-[10px] text-slate-400">Settled: Rp {{ number_format($stats['settled_commission'], 0, ',', '.') }} · Escrow: Rp {{ number_format($stats['unsettled_commission'], 0, ',', '.') }}</span>
                 </div>
                 <div class="bg-white/90 backdrop-blur-md p-5 rounded-2xl border border-orange-100 shadow-sm">
                     <span class="text-[11px] font-bold text-blue-600 block uppercase">Pesanan Selesai</span>
@@ -291,6 +299,7 @@
                                 <th class="py-3 px-4">Pelanggan</th>
                                 <th class="py-3 px-4">Metode</th>
                                 <th class="py-3 px-4">Nominal</th>
+                                <th class="py-3 px-4">Komisi Aplikasi</th>
                                 <th class="py-3 px-4">Status</th>
                                 <th class="py-3 px-4">Waktu Buat</th>
                                 <th class="py-3 px-4">Waktu Lunas</th>
@@ -314,6 +323,22 @@
                                     <td class="py-3 px-4 font-bold text-slate-900">
                                         Rp {{ number_format($trx->amount, 0, ',', '.') }}
                                     </td>
+                                    @php
+                                        $comm = $trx->order?->commissionRecord;
+                                        $netAppComm = ($trx->payment_status === 'paid' && $comm)
+                                            ? ((int) $comm->commission_amount - (int) $comm->platform_subsidy)
+                                            : 0;
+                                    @endphp
+                                    <td class="py-3 px-4 font-bold {{ $netAppComm > 0 ? 'text-emerald-700' : 'text-slate-400' }}">
+                                        @if($trx->payment_status === 'paid' && $comm)
+                                            Rp {{ number_format($netAppComm, 0, ',', '.') }}
+                                            @if($comm->platform_subsidy > 0)
+                                                <span class="block text-[9px] font-normal text-rose-500">Subsidi: -Rp {{ number_format($comm->platform_subsidy, 0, ',', '.') }}</span>
+                                            @endif
+                                        @else
+                                            -
+                                        @endif
+                                    </td>
                                     <td class="py-3 px-4">
                                         @if($trx->payment_status === 'paid')
                                             <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">LUNAS</span>
@@ -334,7 +359,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="8" class="text-center py-8 text-slate-400">
+                                    <td colspan="9" class="text-center py-8 text-slate-400">
                                         Tidak ada data transaksi pembayaran pada rentang tanggal ini.
                                     </td>
                                 </tr>

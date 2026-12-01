@@ -195,6 +195,13 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Synchronize local user state after profile/avatar edits
+  void setUser(UserModel updatedUser) {
+    _user = updatedUser;
+    StorageService.saveUser(updatedUser);
+    notifyListeners();
+  }
+
   /// Change Password
   Future<bool> changePassword({
     required String currentPassword,

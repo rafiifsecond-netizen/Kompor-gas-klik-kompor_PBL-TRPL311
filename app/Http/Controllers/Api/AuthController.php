@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -199,7 +200,13 @@ class AuthController extends Controller
      */
     public function me(Request $request): JsonResponse
     {
-        $user = $request->user()->load('technicianProfile');
+        $user = $request->user()->load('technicianProfile.services.serviceItem.category');
+
+        if ($user->isTechnician() && $user->technicianProfile) {
+            $metrics = TechnicianController::calculateChatResponseMetrics($user->id);
+            $user->technicianProfile->setAttribute('chat_response_rate', $metrics['chat_response_rate']);
+            $user->technicianProfile->setAttribute('avg_chat_response_minutes', $metrics['avg_response_minutes']);
+        }
 
         return response()->json([
             'success' => true,
@@ -217,6 +224,7 @@ class AuthController extends Controller
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'phone' => ['sometimes', 'string', 'max:20', Rule::unique('users', 'phone')->ignore($user->id)],
+            'avatar' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:3072'],
             'avatar_url' => ['nullable', 'string'],
             'address' => ['nullable', 'string'],
             // Technician specific
@@ -230,10 +238,22 @@ class AuthController extends Controller
 
         $oldValues = $user->only(['name', 'phone', 'avatar_url', 'address']);
 
+        $avatarUrl = $validated['avatar_url'] ?? $user->avatar_url;
+        if ($request->hasFile('avatar')) {
+            if ($user->avatar_url && str_starts_with($user->avatar_url, '/storage/')) {
+                $oldRelative = str_replace('/storage/', '', $user->avatar_url);
+                if (Storage::disk('public')->exists($oldRelative)) {
+                    Storage::disk('public')->delete($oldRelative);
+                }
+            }
+            $path = $request->file('avatar')->store('avatars', 'public');
+            $avatarUrl = '/storage/'.$path;
+        }
+
         $user->update([
             'name' => $validated['name'] ?? $user->name,
             'phone' => $validated['phone'] ?? $user->phone,
-            'avatar_url' => $validated['avatar_url'] ?? $user->avatar_url,
+            'avatar_url' => $avatarUrl,
             'address' => $validated['address'] ?? $user->address,
         ]);
 

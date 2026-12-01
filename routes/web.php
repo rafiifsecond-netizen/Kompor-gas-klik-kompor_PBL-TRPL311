@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminPaymentController;
 use App\Http\Controllers\Admin\AdminReportController;
+use App\Http\Controllers\Admin\AdminVoucherController;
 use App\Models\ActivityLog;
 use App\Models\Notification;
 use App\Models\Order;
@@ -107,9 +108,14 @@ Route::post('/admin/forgot-password', function (Request $request) {
     );
     $resetLink = route('admin.reset_password', ['token' => $token, 'email' => $user->email]);
 
-    return back()
-        ->with('success', 'Tautan pemulihan kata sandi telah dikirim ke email Anda!')
-        ->with('resetLink', $resetLink);
+    $redirect = back()
+        ->with('success', 'Tautan pemulihan kata sandi telah dikirim ke email Anda!');
+
+    if (app()->environment('local', 'testing')) {
+        $redirect->with('resetLink', $resetLink);
+    }
+
+    return $redirect;
 })->name('admin.forgot_password.submit');
 
 Route::get('/admin/reset-password/{token}', function ($token, Request $request) {
@@ -159,12 +165,22 @@ Route::post('/admin/reset-password', function (Request $request) {
 Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/admin/dashboard', function () {
 
+        $commissionQuery = \App\Models\CommissionRecord::whereHas('order', function ($q) {
+            $q->where('payment_status', 'paid')
+                ->where('status', '!=', Order::STATUS_CANCELLED);
+        });
+        $commissionGross = (int) (clone $commissionQuery)->sum('commission_amount');
+        $commissionSubsidy = (int) (clone $commissionQuery)->sum('platform_subsidy');
+
         $stats = [
             'total_users' => User::where('role', 'customer')->count(),
             'total_technicians' => TechnicianProfile::count(),
             'today_orders' => Order::whereDate('created_at', today())->count(),
             'completed_orders' => Order::where('status', 'completed')->count(),
             'revenue' => Order::where('payment_status', 'paid')->sum('total_amount'),
+            'commission_gross' => $commissionGross,
+            'commission_subsidy' => $commissionSubsidy,
+            'commission_income' => $commissionGross - $commissionSubsidy,
         ];
 
         $statusCounts = [
@@ -540,6 +556,18 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/admin/reports/export', [AdminReportController::class, 'exportCsv'])
         ->middleware(['auth', 'role:admin'])
         ->name('admin.reports.export');
+
+    // ── Vouchers / Promo ────────────────────────────────────────────────────────
+    Route::get('/admin/vouchers', [AdminVoucherController::class, 'index'])
+        ->name('admin.vouchers');
+    Route::post('/admin/vouchers', [AdminVoucherController::class, 'store'])
+        ->name('admin.vouchers.store');
+    Route::post('/admin/vouchers/{id}', [AdminVoucherController::class, 'update'])
+        ->name('admin.vouchers.update');
+    Route::post('/admin/vouchers/{id}/toggle', [AdminVoucherController::class, 'toggle'])
+        ->name('admin.vouchers.toggle');
+    Route::delete('/admin/vouchers/{id}', [AdminVoucherController::class, 'destroy'])
+        ->name('admin.vouchers.destroy');
 
     // ── Settings ────────────────────────────────────────────────────────────────
     Route::get('/admin/settings', function () {

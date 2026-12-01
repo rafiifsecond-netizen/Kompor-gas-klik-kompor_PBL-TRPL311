@@ -36,9 +36,20 @@ Route::prefix('v1')->group(function () {
     Route::get('/technicians', [TechnicianController::class, 'index']);
     Route::get('/technicians/{id}', [TechnicianController::class, 'show']);
 
-    // Public promo list, dashboard banners & payment webhook
+    // Public promo list, dashboard banners, public media & payment webhook
     Route::get('/promos', [PromoController::class, 'index']);
     Route::get('/dashboard/banners', [BannerController::class, 'index']);
+    Route::get('/media/{path}', function (string $path) {
+        $cleanPath = ltrim($path, '/');
+        if ($cleanPath === '' || str_contains($cleanPath, '..') || ! \Illuminate\Support\Facades\Storage::disk('public')->exists($cleanPath)) {
+            abort(404);
+        }
+
+        return response()->file(\Illuminate\Support\Facades\Storage::disk('public')->path($cleanPath), [
+            'Access-Control-Allow-Origin' => '*',
+            'Cache-Control' => 'public, max-age=86400',
+        ]);
+    })->where('path', '.*');
     Route::post('/payments/webhook', [PaymentController::class, 'webhook']);
 
     /*
@@ -50,6 +61,7 @@ Route::prefix('v1')->group(function () {
         // User profile & session
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
+        Route::post('/auth/profile', [AuthController::class, 'updateProfile']);
         Route::put('/auth/password', [AuthController::class, 'changePassword']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/technician/registration-status', [TechnicianController::class, 'registrationStatus']);
@@ -114,6 +126,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware('role:technician')->group(function () {
             Route::patch('/technician/availability', [TechnicianController::class, 'updateAvailability']);
             Route::patch('/technician/location', [TechnicianController::class, 'updateLocation']);
+            Route::put('/technician/services', [TechnicianController::class, 'updateServices']);
             Route::post('/payments/{id}/confirm-cash', [PaymentController::class, 'confirmCash']);
             Route::get('/wallet', [WalletController::class, 'getWallet']);
             Route::post('/wallet/payout', [WalletController::class, 'requestPayout']);

@@ -7,7 +7,6 @@ import '../../core/constants/app_spacing.dart';
 import '../../core/routes/app_routes.dart';
 import '../../core/routes/route_args.dart';
 import '../../core/theme/app_text_styles.dart';
-import '../../repositories/service_repository.dart';
 import '../../repositories/order_repository.dart';
 import '../../core/constants/app_constants.dart';
 
@@ -27,9 +26,7 @@ class _CustomerBookingSummaryScreenState
   String? _selectedDamageType;
   Map<String, dynamic> _bookingArgs = {};
   bool _argsInitialized = false;
-  final _serviceRepository = ServiceRepository();
   final _orderRepository = OrderRepository();
-  List<String> _damageTypes = [];
   Map<String, dynamic>? _travelEstimate;
   bool _loadingEstimate = false;
   final TextEditingController _notesController = TextEditingController();
@@ -56,6 +53,14 @@ class _CustomerBookingSummaryScreenState
     if (!_argsInitialized && raw != null) {
       _bookingArgs = Map<String, dynamic>.from(raw);
       _argsInitialized = true;
+      final passedDamageType = _bookingArgs['damageType']?.toString().trim();
+      final selectedDamageType = passedDamageType?.isNotEmpty == true
+          ? passedDamageType
+          : _bookingArgs['name']?.toString();
+      _selectedDamageType = selectedDamageType;
+      if (selectedDamageType != null && selectedDamageType.isNotEmpty) {
+        _bookingArgs['damageType'] = selectedDamageType;
+      }
       final date = _bookingArgs['bookingDate']?.toString();
       final time = _bookingArgs['bookingTime']?.toString();
       if (date != null) _selectedDate = date;
@@ -64,7 +69,6 @@ class _CustomerBookingSummaryScreenState
         final parsed = DateTime.tryParse(date);
         if (parsed != null) _selectedDateValue = parsed;
       }
-      _loadDamageTypes();
       _loadTravelEstimate();
     }
 
@@ -80,15 +84,12 @@ class _CustomerBookingSummaryScreenState
         serviceName: serviceName,
         selectedDate: _selectedDate,
         selectedTime: _selectedTime,
-        damageTypes: _damageTypes,
         selectedDamageType: _selectedDamageType,
         price: _bookingArgs['price']?.toString(),
         notesController: _notesController,
         onAddressTap: () => _selectAddress(context),
         onDateTap: () => _pickDate(context),
         onTimeTap: () => _pickTime(context),
-        onDamageTypeChanged: (value) =>
-            setState(() => _selectedDamageType = value),
         onContinue: () => _continueToPayment(context, serviceName),
         travelEstimate: _travelEstimate,
         loadingEstimate: _loadingEstimate,
@@ -97,7 +98,6 @@ class _CustomerBookingSummaryScreenState
   }
 
   Future<void> _selectAddress(BuildContext context) async {
-    final nav = Navigator.of(context);
     final selected = await Navigator.pushNamed(
       context,
       AppRoutes.customerSelectAddress,
@@ -109,19 +109,12 @@ class _CustomerBookingSummaryScreenState
             'address': selected['address']?.toString() ?? '',
             'latitude': selected['latitude'],
             'longitude': selected['longitude'],
+            'technician_id': null,
           });
-      if (!mounted) return;
-      nav.pushNamed(
-        AppRoutes.customerSelectSchedule,
-        arguments: _bookingArgs,
-      );
+      _loadTravelEstimate();
     } else if (selected is String && mounted) {
       setState(() => _bookingArgs = {..._bookingArgs, 'address': selected});
     }
-  }
-
-  Future<void> _selectAddressAndSchedule(BuildContext context) async {
-    await _selectAddress(context);
   }
 
   Future<void> _loadTravelEstimate() async {
@@ -129,9 +122,12 @@ class _CustomerBookingSummaryScreenState
     final lng = double.tryParse(_bookingArgs['longitude']?.toString() ?? '');
     final techId =
         int.tryParse(_bookingArgs['technician_id']?.toString() ?? '');
-    if (lat == null || lng == null) return;
     if (!mounted) return;
-    setState(() => _loadingEstimate = true);
+    setState(() {
+      _loadingEstimate = lat != null && lng != null;
+      if (lat == null || lng == null) _travelEstimate = null;
+    });
+    if (lat == null || lng == null) return;
     try {
       final response = await _orderRepository.getTravelEstimate(
         latitude: lat,
@@ -329,7 +325,7 @@ class _CustomerBookingSummaryScreenState
         _bookingArgs['address'].toString().trim().isEmpty ||
         _bookingArgs['latitude'] == null ||
         _bookingArgs['longitude'] == null) {
-      _selectAddressAndSchedule(context);
+      _selectAddress(context);
       return;
     }
 
@@ -338,7 +334,7 @@ class _CustomerBookingSummaryScreenState
       Navigator.pushNamed(
         context,
         AppRoutes.customerSelectSchedule,
-        arguments: _bookingArgs,
+        arguments: _bookingArgsWithTravelEstimate(),
       );
       return;
     }
@@ -347,7 +343,7 @@ class _CustomerBookingSummaryScreenState
       Navigator.pushNamed(
         context,
         AppRoutes.customerSelectTechnician,
-        arguments: _bookingArgs,
+        arguments: _bookingArgsWithTravelEstimate(),
       );
       return;
     }
@@ -375,11 +371,15 @@ class _CustomerBookingSummaryScreenState
     );
   }
 
-  Future<void> _loadDamageTypes() async {
-    final types = await _serviceRepository
-        .getDamageTypes(_bookingArgs['name']?.toString() ?? '');
-    if (mounted) setState(() => _damageTypes = types);
-  }
+  Map<String, dynamic> _bookingArgsWithTravelEstimate() => {
+        ..._bookingArgs,
+        'transport_fee':
+            _travelEstimate?['fee'] ?? _bookingArgs['transport_fee'] ?? 0,
+        'travel_distance_km': _travelEstimate?['distance_km'] ??
+            _bookingArgs['travel_distance_km'],
+        'travel_duration_minutes': _travelEstimate?['duration_minutes'] ??
+            _bookingArgs['travel_duration_minutes'],
+      };
 
   String _scheduledAt() {
     final parts = _selectedTime.split(':');
@@ -437,14 +437,12 @@ class _BookingForm extends StatelessWidget {
   final String serviceName;
   final String selectedDate;
   final String selectedTime;
-  final List<String> damageTypes;
   final String? selectedDamageType;
   final String? price;
   final TextEditingController notesController;
   final VoidCallback onAddressTap;
   final VoidCallback onDateTap;
   final VoidCallback onTimeTap;
-  final ValueChanged<String?> onDamageTypeChanged;
   final VoidCallback onContinue;
   final Map<String, dynamic>? travelEstimate;
   final bool loadingEstimate;
@@ -454,14 +452,12 @@ class _BookingForm extends StatelessWidget {
     required this.serviceName,
     required this.selectedDate,
     required this.selectedTime,
-    required this.damageTypes,
     required this.selectedDamageType,
     required this.price,
     required this.notesController,
     required this.onAddressTap,
     required this.onDateTap,
     required this.onTimeTap,
-    required this.onDamageTypeChanged,
     required this.onContinue,
     required this.travelEstimate,
     required this.loadingEstimate,
@@ -495,9 +491,7 @@ class _BookingForm extends StatelessWidget {
           const _BookingSectionTitle('Jenis Kerusakan'),
           const SizedBox(height: 12),
           _DamageTypeField(
-            damageTypes: damageTypes,
             selectedDamageType: selectedDamageType,
-            onChanged: onDamageTypeChanged,
           ),
           const SizedBox(height: 24),
           const _BookingSectionTitle('Catatan (opsional)'),
@@ -688,14 +682,10 @@ class _ScheduleRow extends StatelessWidget {
 }
 
 class _DamageTypeField extends StatelessWidget {
-  final List<String> damageTypes;
   final String? selectedDamageType;
-  final ValueChanged<String?> onChanged;
 
   const _DamageTypeField({
-    required this.damageTypes,
     required this.selectedDamageType,
-    required this.onChanged,
   });
 
   @override
@@ -706,28 +696,19 @@ class _DamageTypeField extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: AppColors.paleBorder, width: 1.2),
         ),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            value: selectedDamageType,
-            hint: Text('Pilih jenis kerusakan',
-                style: GoogleFonts.inter(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textHint)),
-            icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                size: 28, color: Colors.black),
-            isExpanded: true,
-            items: damageTypes
-                .map((type) => DropdownMenuItem<String>(
-                      value: type,
-                      child: Text(type,
-                          style: GoogleFonts.inter(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.black)),
-                    ))
-                .toList(),
-            onChanged: onChanged,
+        child: SizedBox(
+          width: double.infinity,
+          child: Text(
+            selectedDamageType?.isNotEmpty == true
+                ? selectedDamageType!
+                : 'Jenis kerusakan tidak tersedia',
+            style: GoogleFonts.inter(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: selectedDamageType?.isNotEmpty == true
+                  ? Colors.black
+                  : AppColors.textHint,
+            ),
           ),
         ),
       );

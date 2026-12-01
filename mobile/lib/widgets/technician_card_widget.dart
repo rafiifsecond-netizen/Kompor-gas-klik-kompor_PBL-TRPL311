@@ -10,6 +10,8 @@ class TechnicianCardWidget extends StatelessWidget {
   final String experience;
   final String? imageUrl;
   final bool isSelected;
+  final bool isSelectable;
+  final String? statusMessage;
   final VoidCallback? onTap;
   final VoidCallback? onBookTap;
 
@@ -22,6 +24,8 @@ class TechnicianCardWidget extends StatelessWidget {
     this.experience = '5 Tahun pengalaman',
     this.imageUrl,
     this.isSelected = false,
+    this.isSelectable = true,
+    this.statusMessage,
     this.onTap,
     this.onBookTap,
   });
@@ -34,12 +38,16 @@ class TechnicianCardWidget extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isSelected ? AppColors.primary : const Color(0xFFB2B2B2),
+          color: isSelected
+              ? AppColors.primary
+              : isSelectable
+                  ? const Color(0xFFB2B2B2)
+                  : AppColors.cardBorder,
           width: isSelected ? 2 : 1,
         ),
       ),
       child: Material(
-        color: Colors.transparent,
+        color: isSelectable ? Colors.transparent : Colors.grey.shade100,
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(20),
@@ -58,10 +66,23 @@ class TechnicianCardWidget extends StatelessWidget {
                         color: AppColors.primary.withValues(alpha: 0.3),
                         width: 2),
                   ),
-                  child: const Center(
-                    child: Icon(Icons.person_rounded,
-                        size: 40, color: AppColors.primary),
-                  ),
+                  child: (imageUrl != null && imageUrl!.isNotEmpty)
+                      ? ClipOval(
+                          child: Image.network(
+                            imageUrl!,
+                            width: 70,
+                            height: 70,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Center(
+                              child: Icon(Icons.person_rounded,
+                                  size: 40, color: AppColors.primary),
+                            ),
+                          ),
+                        )
+                      : const Center(
+                          child: Icon(Icons.person_rounded,
+                              size: 40, color: AppColors.primary),
+                        ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -121,6 +142,28 @@ class TechnicianCardWidget extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF5D5555)),
                       ),
+                      if (onTap != null) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          'Ketuk untuk lihat profil lengkap',
+                          style: GoogleFonts.inter(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                      if (statusMessage != null) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          statusMessage!,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

@@ -45,7 +45,17 @@ class _CustomerNotificationScreenState
                   NotificationModel.fromJson(Map<String, dynamic>.from(item)))
               .toList()
           : <NotificationModel>[];
-      if (mounted) setState(() => _notifications = notifications);
+      if (mounted) {
+        setState(() => _notifications = notifications);
+        final localUnread =
+            notifications.where((item) => !item.isRead).length;
+        if (response is Map && response['unread_count'] != null) {
+          NotificationRepository.unreadCountNotifier.value =
+              int.tryParse(response['unread_count'].toString()) ?? localUnread;
+        } else {
+          NotificationRepository.unreadCountNotifier.value = localUnread;
+        }
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -138,10 +148,29 @@ class _CustomerNotificationScreenState
 
   @override
   Widget build(BuildContext context) {
+    final unreadCount = _notifications.where((item) => !item.isRead).length;
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Notifikasi'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Notifikasi'),
+            if (!_loading && _error == null)
+              Text(
+                unreadCount > 0
+                    ? '$unreadCount belum dibaca'
+                    : 'Semua sudah dibaca',
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: unreadCount > 0
+                      ? AppColors.primary
+                      : AppColors.textSecondary,
+                ),
+              ),
+          ],
+        ),
         backgroundColor: Colors.white,
         actions: [
           TextButton(

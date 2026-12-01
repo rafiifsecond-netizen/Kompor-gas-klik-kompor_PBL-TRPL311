@@ -15,7 +15,9 @@ class Review extends Model
         'customer_id',
         'technician_id',
         'rating',
+        'service_rating',
         'comment',
+        'service_comment',
         'photos',
     ];
 
@@ -23,6 +25,7 @@ class Review extends Model
     {
         return [
             'rating' => 'integer',
+            'service_rating' => 'integer',
             'photos' => 'array',
         ];
     }

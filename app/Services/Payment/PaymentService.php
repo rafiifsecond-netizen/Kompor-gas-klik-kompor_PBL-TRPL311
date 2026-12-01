@@ -63,8 +63,8 @@ class PaymentService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($order->status === Order::STATUS_COMPLETED || $order->status === Order::STATUS_CANCELLED) {
-                throw new Exception('Pesanan sudah selesai atau dibatalkan, tidak dapat dibayar.');
+            if ($order->status === Order::STATUS_CANCELLED) {
+                throw new Exception('Pesanan sudah dibatalkan, tidak dapat dibayar.');
             }
 
             if ($order->payment_status === 'paid' || Payment::where('order_id', $order->id)
@@ -365,6 +365,23 @@ class PaymentService
                 throw new Exception('Hanya teknisi yang bertugas pada pesanan ini yang dapat mengonfirmasi uang tunai.');
             }
 
+            $alreadyPaid = Payment::where('order_id', $order->id)
+                ->where('id', '!=', $payment->id)
+                ->where('payment_status', Payment::STATUS_PAID)
+                ->exists();
+            if ($alreadyPaid) {
+                throw new Exception('Pesanan ini sudah memiliki pembayaran yang lunas.');
+            }
+
+            // Batalkan attempt pembayaran lain yang masih pending agar tidak bentrok dengan uq_active_order_attempt
+            Payment::where('order_id', $order->id)
+                ->where('id', '!=', $payment->id)
+                ->whereIn('payment_status', [
+                    Payment::STATUS_PENDING,
+                    Payment::STATUS_AWAITING_VERIFICATION,
+                ])
+                ->update(['payment_status' => Payment::STATUS_CANCELLED]);
+
             $payment->update([
                 'payment_status' => Payment::STATUS_PAID,
                 'paid_at' => now(),
@@ -592,11 +609,32 @@ class PaymentService
                 // Tandai promo used
                 $this->promoService->markUsed($order);
 
-                // Masukkan dana escrow ke pending_balance teknisi jika teknisi sudah diassign
+                // Masukkan dana escrow ke pending_balance teknisi, atau langsung rilis ke saldo aktif jika order sudah completed
                 if ($order->technician_id) {
                     $technician = User::find($order->technician_id);
                     if ($technician) {
-                        $this->walletService->holdEscrow($technician, (int) $payment->amount, $order);
+                        if ($order->status === Order::STATUS_COMPLETED) {
+                            $commissionRecord = CommissionRecord::where('order_id', $order->id)->first();
+                            $alreadySettled = $commissionRecord &&
+                                $commissionRecord->settlement_status === CommissionRecord::STATUS_SETTLED;
+                            if (! $alreadySettled) {
+                                $netIncome = $commissionRecord ? (int) $commissionRecord->technician_net_income : (int) $payment->amount;
+                                $this->walletService->releaseEscrowToBalance(
+                                    technician: $technician,
+                                    order: $order,
+                                    technicianNetIncome: $netIncome,
+                                    escrowAmountToRelease: 0
+                                );
+                                if ($commissionRecord) {
+                                    $commissionRecord->update([
+                                        'settlement_status' => CommissionRecord::STATUS_SETTLED,
+                                        'settled_at' => now(),
+                                    ]);
+                                }
+                            }
+                        } else {
+                            $this->walletService->holdEscrow($technician, (int) $payment->amount, $order);
+                        }
                     }
                 }
 

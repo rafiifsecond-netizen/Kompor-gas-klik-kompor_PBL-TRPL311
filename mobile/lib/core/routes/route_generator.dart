@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'route_args.dart';
+import '../../models/order_model.dart';
 import '../../screens/auth/forgot_password_screen.dart';
 import '../../screens/auth/landing_screen.dart';
 import '../../screens/auth/login_screen.dart';
@@ -124,9 +125,15 @@ class RouteGenerator {
 
       case AppRoutes.customerReview:
         final args = settings.arguments;
-        final orderId = args is Map
-            ? int.tryParse(args['orderId']?.toString() ?? '')
-            : null;
+        int? orderId;
+        if (args is OrderModel) {
+          orderId = args.id;
+        } else if (args is int) {
+          orderId = args;
+        } else if (args is Map) {
+          orderId = int.tryParse(
+              (args['orderId'] ?? args['id'])?.toString() ?? '');
+        }
         if (orderId == null || orderId <= 0) {
           return _fadeRoute(
             const MissingArgsScreen(message: 'Data pesanan tidak valid.'),

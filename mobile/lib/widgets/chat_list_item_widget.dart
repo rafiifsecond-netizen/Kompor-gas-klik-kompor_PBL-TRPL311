@@ -7,6 +7,7 @@ class ChatListItemWidget extends StatelessWidget {
   final String lastMessage;
   final String time;
   final String status;
+  final String? avatarUrl;
   final VoidCallback onTap;
 
   const ChatListItemWidget({
@@ -15,6 +16,7 @@ class ChatListItemWidget extends StatelessWidget {
     required this.lastMessage,
     required this.time,
     this.status = 'Selesai',
+    this.avatarUrl,
     required this.onTap,
   });
 
@@ -45,10 +47,23 @@ class ChatListItemWidget extends StatelessWidget {
                     border: Border.all(
                         color: AppColors.primary.withValues(alpha: 0.3)),
                   ),
-                  child: const Center(
-                    child: Icon(Icons.person_rounded,
-                        size: 28, color: AppColors.primary),
-                  ),
+                  child: (avatarUrl != null && avatarUrl!.isNotEmpty)
+                      ? ClipOval(
+                          child: Image.network(
+                            avatarUrl!,
+                            width: 50,
+                            height: 50,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Center(
+                              child: Icon(Icons.person_rounded,
+                                  size: 28, color: AppColors.primary),
+                            ),
+                          ),
+                        )
+                      : const Center(
+                          child: Icon(Icons.person_rounded,
+                              size: 28, color: AppColors.primary),
+                        ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

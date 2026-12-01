@@ -37,6 +37,9 @@ class WalletController extends Controller
                 'balance' => (int) $wallet->balance,
                 'pending_balance' => (int) $wallet->pending_balance,
                 'is_suspended_from_orders' => (bool) $user->is_suspended_from_orders,
+                'bank_name' => $wallet->bank_name,
+                'bank_account_number' => $wallet->bank_account_number,
+                'bank_account_holder' => $wallet->bank_account_holder,
                 'bank_details' => [
                     'bank_name' => $wallet->bank_name,
                     'bank_account_number' => $wallet->bank_account_number,

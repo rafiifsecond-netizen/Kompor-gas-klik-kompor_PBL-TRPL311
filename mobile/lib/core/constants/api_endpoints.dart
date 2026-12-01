@@ -37,7 +37,9 @@ class ApiEndpoints {
   static String technicianDetail(int id) => '$baseUrl/technicians/$id';
   static String get updateAvailability => '$baseUrl/technician/availability';
   static String get updateLocation => '$baseUrl/technician/location';
-  static String get technicianRegistrationStatus => '$baseUrl/technician/registration-status';
+  static String get updateTechnicianServices => '$baseUrl/technician/services';
+  static String get technicianRegistrationStatus =>
+      '$baseUrl/technician/registration-status';
 
   // Addresses
   static String get addresses => '$baseUrl/addresses';
@@ -57,11 +59,16 @@ class ApiEndpoints {
 
   // Payments & Financial Specification
   static String get paymentCheckout => '$baseUrl/payments/checkout';
-  static String paymentStatus(int paymentId) => '$baseUrl/payments/$paymentId/status';
-  static String uploadPaymentProof(int paymentId) => '$baseUrl/payments/$paymentId/upload-proof';
-  static String confirmCashPayment(int paymentId) => '$baseUrl/payments/$paymentId/confirm-cash';
+  static String paymentStatus(int paymentId) =>
+      '$baseUrl/payments/$paymentId/status';
+  static String uploadPaymentProof(int paymentId) =>
+      '$baseUrl/payments/$paymentId/upload-proof';
+  static String confirmCashPayment(int paymentId) =>
+      '$baseUrl/payments/$paymentId/confirm-cash';
   static String get validatePromo => '$baseUrl/promos/validate';
-  static String get technicianWallet => '$baseUrl/wallet/me';
+  static String get technicianWallet => '$baseUrl/wallet';
+  static String get technicianWalletTransactions =>
+      '$baseUrl/wallet/transactions';
   static String get requestPayout => '$baseUrl/wallet/payout';
 
   // Order Chat

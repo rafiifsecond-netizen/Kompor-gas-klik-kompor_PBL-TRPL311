@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Review;
 use App\Models\ServiceCategory;
 use App\Models\ServiceItem;
 use Illuminate\Http\JsonResponse;
@@ -60,9 +61,37 @@ class ServiceCatalogController extends Controller
             ->where('is_active', true)
             ->findOrFail($id);
 
+        $reviews = Review::with('customer:id,name,avatar_url')
+            ->whereHas('order.items', function ($query) use ($item) {
+                $query->where('service_item_id', $item->id);
+            })
+            ->latest('id')
+            ->get();
+
+        $reviewCount = $reviews->count();
+        $ratingAvg = $reviewCount > 0
+            ? round((float) $reviews->avg(fn (Review $r) => $r->service_rating ?? $r->rating), 1)
+            : 0.0;
+
+        $formattedReviews = $reviews->take(20)->map(function (Review $review) {
+            return [
+                'id' => $review->id,
+                'rating' => $review->service_rating ?? $review->rating,
+                'comment' => $review->service_comment ?? $review->comment,
+                'customer_name' => $review->customer?->name ?? 'Pelanggan',
+                'customer_avatar' => $review->customer?->avatar_url,
+                'created_at' => $review->created_at?->toIso8601String(),
+            ];
+        })->values();
+
+        $payload = $item->toArray();
+        $payload['rating'] = $ratingAvg;
+        $payload['review_count'] = $reviewCount;
+        $payload['reviews'] = $formattedReviews;
+
         return response()->json([
             'success' => true,
-            'data' => $item,
+            'data' => $payload,
         ]);
     }
 

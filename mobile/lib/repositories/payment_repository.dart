@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:image_picker/image_picker.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
 
@@ -20,14 +19,12 @@ class PaymentRepository {
     });
   }
 
-  /// Checkout Pembayaran (QRIS, Transfer Manual, atau Cash)
+  /// Checkout Pembayaran (QRIS atau Cash)
   Future<dynamic> checkout({
     required int orderId,
     required String paymentMethod,
     String? promoCode,
     String? idempotencyKey,
-    String? senderBankName,
-    String? senderAccountName,
   }) async {
     return _api.post(
       ApiEndpoints.paymentCheckout,
@@ -36,10 +33,6 @@ class PaymentRepository {
         'payment_method': paymentMethod,
         if (promoCode != null && promoCode.trim().isNotEmpty)
           'promo_code': promoCode.trim().toUpperCase(),
-        if (senderBankName != null && senderBankName.isNotEmpty)
-          'sender_bank_name': senderBankName,
-        if (senderAccountName != null && senderAccountName.isNotEmpty)
-          'sender_account_name': senderAccountName,
       },
       options: idempotencyKey != null
           ? Options(headers: {'Idempotency-Key': idempotencyKey})
@@ -50,30 +43,6 @@ class PaymentRepository {
   /// Polling Status Pembayaran Real-time
   Future<dynamic> getPaymentStatus(int paymentId) async {
     return _api.get(ApiEndpoints.paymentStatus(paymentId));
-  }
-
-  /// Upload Bukti Transfer Manual
-  Future<dynamic> uploadProof({
-    required int paymentId,
-    required XFile proofFile,
-    String? senderBankName,
-    String? senderAccountName,
-  }) async {
-    final bytes = await proofFile.readAsBytes();
-    final fileName = proofFile.name.isNotEmpty ? proofFile.name : 'bukti_transfer.jpg';
-
-    final formData = FormData.fromMap({
-      'proof': MultipartFile.fromBytes(bytes, filename: fileName),
-      if (senderBankName != null && senderBankName.isNotEmpty)
-        'sender_bank_name': senderBankName,
-      if (senderAccountName != null && senderAccountName.isNotEmpty)
-        'sender_account_name': senderAccountName,
-    });
-
-    return _api.post(
-      ApiEndpoints.uploadPaymentProof(paymentId),
-      data: formData,
-    );
   }
 
   /// Teknisi Konfirmasi Pembayaran Tunai (Cash)

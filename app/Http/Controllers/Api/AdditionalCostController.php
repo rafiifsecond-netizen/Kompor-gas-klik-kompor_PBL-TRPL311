@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\AdditionalCost;
+use App\Models\CommissionRecord;
 use App\Models\Notification;
 use App\Models\Order;
+use App\Services\Payment\CommissionService;
+use App\Services\Payment\FinancialCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,18 +61,18 @@ class AdditionalCostController extends Controller
             ], 403);
         }
 
-        if (! in_array($order->status, [Order::STATUS_ACCEPTED, Order::STATUS_ON_THE_WAY, Order::STATUS_IN_PROGRESS], true)) {
+        if ($order->status !== Order::STATUS_IN_PROGRESS) {
             return response()->json([
                 'success' => false,
-                'message' => 'Biaya tambahan hanya dapat diajukan saat pesanan sedang berjalan.',
+                'message' => 'Biaya tambahan hanya dapat diajukan saat teknisi sedang mengerjakan servis.',
             ], 422);
         }
 
         $validated = $request->validate([
             'item_name' => ['required', 'string', 'max:150'],
-            'description' => ['nullable', 'string'],
-            'quantity' => ['required', 'integer', 'min:1'],
-            'unit_price' => ['required', 'numeric', 'min:0'],
+            'description' => ['required', 'string', 'max:1000'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:1000'],
+            'unit_price' => ['required', 'integer', 'min:1'],
             'photo_url' => ['nullable', 'string'],
         ]);
 
@@ -144,10 +147,33 @@ class AdditionalCostController extends Controller
         return DB::transaction(function () use ($order, $cost, $user, $request) {
             $cost->update(['status' => AdditionalCost::STATUS_APPROVED]);
 
-            // Recalculate order subtotal and total amount
+            // Recalculate order subtotal, total amount, and commission snapshot
             $order->subtotal += $cost->subtotal;
-            $order->total_amount += $cost->subtotal;
+            $calculation = FinancialCalculator::calculate(
+                serviceSubtotal: (int) $order->subtotal,
+                transportFee: (int) $order->transport_fee,
+                discountAmount: (int) ($order->discount ?? 0)
+            );
+            $order->discount = $calculation->discountAmount;
+            $order->total_amount = $calculation->paymentAmount;
             $order->save();
+
+            $pendingPayment = $order->activePayment()
+                ->where('payment_status', 'pending')
+                ->first();
+            if ($pendingPayment) {
+                $pendingPayment->update(['amount' => $order->total_amount]);
+            }
+
+            $existingCommission = CommissionRecord::where('order_id', $order->id)->first();
+            if ($order->technician_id && (! $existingCommission || $existingCommission->settlement_status !== CommissionRecord::STATUS_SETTLED)) {
+                $activePayment = $order->activePayment()->first();
+                app(CommissionService::class)->createCommissionRecord(
+                    order: $order,
+                    paymentMethod: $activePayment?->payment_method ?? (string) $order->payment_method,
+                    payment: $activePayment,
+                );
+            }
 
             if ($order->technician_id) {
                 Notification::send($order->technician_id, [

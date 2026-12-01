@@ -125,7 +125,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const SizedBox(height: 24),
+                  if (Navigator.canPop(context)) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        tooltip: 'Kembali',
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const Icon(Icons.arrow_back_rounded,
+                            color: Colors.black87),
+                      ),
+                    ),
+                  ] else
+                    const SizedBox(height: 24),
 
                   // ── Logo ──────────────────────────────────────
                   const _KlikKomporLogo(),

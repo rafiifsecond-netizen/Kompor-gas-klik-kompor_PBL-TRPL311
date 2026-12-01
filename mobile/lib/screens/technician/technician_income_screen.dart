@@ -144,16 +144,20 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
     }
 
     final amountController = TextEditingController(text: balance.toString());
-    final bankController = TextEditingController(text: _walletData?['bank_name']?.toString() ?? 'BCA');
-    final accountNumController = TextEditingController(text: _walletData?['bank_account_number']?.toString() ?? '');
-    final accountHolderController = TextEditingController(text: _walletData?['bank_account_holder']?.toString() ?? '');
+    final bankController = TextEditingController(
+        text: _walletData?['bank_name']?.toString() ?? 'BCA');
+    final accountNumController = TextEditingController(
+        text: _walletData?['bank_account_number']?.toString() ?? '');
+    final accountHolderController = TextEditingController(
+        text: _walletData?['bank_account_holder']?.toString() ?? '');
     bool isSubmitting = false;
 
     showDialog<void>(
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
             'Tarik Saldo ke Rekening Bank',
             style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700),
@@ -165,7 +169,10 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
               children: [
                 Text(
                   'Saldo Tersedia: ${_rupiah(balance)}',
-                  style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary),
+                  style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -218,19 +225,23 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
               onPressed: isSubmitting
                   ? null
                   : () async {
-                      final amt = int.tryParse(amountController.text.trim()) ?? 0;
+                      final amt =
+                          int.tryParse(amountController.text.trim()) ?? 0;
                       if (amt < 50000) {
-                        AppFeedback.error(ctx, 'Minimal penarikan adalah Rp 50.000');
+                        AppFeedback.error(
+                            ctx, 'Minimal penarikan adalah Rp 50.000');
                         return;
                       }
                       if (amt > balance) {
-                        AppFeedback.error(ctx, 'Nominal melebihi saldo aktif Anda');
+                        AppFeedback.error(
+                            ctx, 'Nominal melebihi saldo aktif Anda');
                         return;
                       }
                       if (bankController.text.trim().isEmpty ||
                           accountNumController.text.trim().isEmpty ||
                           accountHolderController.text.trim().isEmpty) {
-                        AppFeedback.error(ctx, 'Semua data rekening bank wajib diisi');
+                        AppFeedback.error(
+                            ctx, 'Semua data rekening bank wajib diisi');
                         return;
                       }
 
@@ -252,7 +263,8 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
                         _loadWallet();
                       } catch (e) {
                         if (!mounted) return;
-                        AppFeedback.error(context, 'Gagal mengajukan penarikan: $e');
+                        AppFeedback.error(
+                            context, 'Gagal mengajukan penarikan: $e');
                         setDialogState(() => isSubmitting = false);
                       }
                     },
@@ -261,7 +273,11 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
                 foregroundColor: Colors.white,
               ),
               child: isSubmitting
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                          color: Colors.white, strokeWidth: 2))
                   : const Text('Ajukan Penarikan'),
             ),
           ],
@@ -301,7 +317,8 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
                     ),
                     Text(
                       '${transactions.length} mutasi',
-                      style: GoogleFonts.inter(fontSize: 12, color: AppColors.textSecondary),
+                      style: GoogleFonts.inter(
+                          fontSize: 12, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
@@ -324,7 +341,8 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
                         separatorBuilder: (_, __) =>
                             const Divider(height: 1, indent: 20, endIndent: 20),
                         itemBuilder: (context, index) {
-                          final tx = Map<String, dynamic>.from(transactions[index] as Map);
+                          final tx = Map<String, dynamic>.from(
+                              transactions[index] as Map);
                           final isCredit = tx['type'] == 'credit';
                           final amt = (tx['amount'] as num?) ?? 0;
                           final dateStr = tx['created_at']?.toString() ?? '';
@@ -335,24 +353,34 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
                               width: 38,
                               height: 38,
                               decoration: BoxDecoration(
-                                color: isCredit ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
+                                color: isCredit
+                                    ? const Color(0xFFDCFCE7)
+                                    : const Color(0xFFFEE2E2),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Icon(
-                                isCredit ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
-                                color: isCredit ? const Color(0xFF16A34A) : Colors.red,
+                                isCredit
+                                    ? Icons.arrow_downward_rounded
+                                    : Icons.arrow_upward_rounded,
+                                color: isCredit
+                                    ? const Color(0xFF16A34A)
+                                    : Colors.red,
                                 size: 20,
                               ),
                             ),
                             title: Text(
-                              tx['description']?.toString() ?? tx['transaction_number']?.toString() ?? 'Transaksi',
+                              tx['description']?.toString() ??
+                                  tx['transaction_number']?.toString() ??
+                                  'Transaksi',
                               style: GoogleFonts.inter(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                             subtitle: Text(
-                              parsedDate != null ? _dateLabel(parsedDate) : dateStr,
+                              parsedDate != null
+                                  ? _dateLabel(parsedDate)
+                                  : dateStr,
                               style: GoogleFonts.inter(
                                 fontSize: 11,
                                 color: AppColors.textMuted,
@@ -363,7 +391,9 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
                               style: GoogleFonts.inter(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
-                                color: isCredit ? const Color(0xFF07912F) : Colors.red.shade700,
+                                color: isCredit
+                                    ? const Color(0xFF07912F)
+                                    : Colors.red.shade700,
                               ),
                             ),
                           );
@@ -384,8 +414,10 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
     final startOfWeek = startOfDay.subtract(Duration(days: now.weekday - 1));
 
     final walletBalance = (_walletData?['balance'] as num?)?.toDouble() ?? 0.0;
-    final pendingBalance = (_walletData?['pending_balance'] as num?)?.toDouble() ?? 0.0;
-    final isSuspended = _walletData?['is_suspended_from_orders'] == true || walletBalance < -200000;
+    final pendingBalance =
+        (_walletData?['pending_balance'] as num?)?.toDouble() ?? 0.0;
+    final isSuspended = _walletData?['is_suspended_from_orders'] == true ||
+        walletBalance < -200000;
 
     return ColoredBox(
       color: Colors.white,
@@ -414,12 +446,27 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Dompet & Pendapatan',
-                      style: GoogleFonts.inter(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.black,
+                    if (Navigator.canPop(context)) ...[
+                      IconButton(
+                        tooltip: 'Kembali',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: const Icon(Icons.arrow_back_rounded,
+                            color: Colors.black),
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Expanded(
+                      child: Text(
+                        'Dompet & Pendapatan',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.black,
+                        ),
                       ),
                     ),
                     IconButton(
@@ -444,12 +491,16 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 22),
+                        const Icon(Icons.warning_amber_rounded,
+                            color: Colors.red, size: 22),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'Akun Anda disuspend karena saldo utang cash melebihi batas Rp 200.000. Segera setorkan komisi ke platform.',
-                            style: GoogleFonts.inter(fontSize: 11.5, color: Colors.red.shade900, height: 1.3),
+                            style: GoogleFonts.inter(
+                                fontSize: 11.5,
+                                color: Colors.red.shade900,
+                                height: 1.3),
                           ),
                         ),
                       ],
@@ -482,19 +533,31 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Saldo Aktif Dompet',
-                            style: GoogleFonts.inter(fontSize: 12, color: Colors.white70, fontWeight: FontWeight.w500),
+                          Expanded(
+                            child: Text(
+                              'Saldo Aktif Dompet',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(
+                                  fontSize: 12,
+                                  color: Colors.white70,
+                                  fontWeight: FontWeight.w500),
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
                               'Komisi 5%',
-                              style: GoogleFonts.inter(fontSize: 10, color: Colors.white, fontWeight: FontWeight.w700),
+                              style: GoogleFonts.inter(
+                                  fontSize: 10,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700),
                             ),
                           ),
                         ],
@@ -511,52 +574,77 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
                       const SizedBox(height: 12),
                       const Divider(color: Colors.white24, height: 1),
                       const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Dana Ditahan (Escrow)',
-                                style: GoogleFonts.inter(fontSize: 10.5, color: Colors.white70),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                _isLoadingWallet ? '—' : _rupiah(pendingBalance),
-                                style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
-                              ),
-                            ],
-                          ),
-                          Row(
-                            children: [
-                              ElevatedButton.icon(
-                                onPressed: _showPayoutDialog,
-                                icon: const Icon(Icons.arrow_upward_rounded, size: 14),
-                                label: const Text('Tarik Saldo'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  foregroundColor: const Color(0xFFC2410C),
-                                  elevation: 0,
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                  textStyle: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Dana Ditahan (Escrow)',
+                                  style: GoogleFonts.inter(
+                                      fontSize: 10.5, color: Colors.white70),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              OutlinedButton(
-                                onPressed: _showTransactions,
-                                style: OutlinedButton.styleFrom(
-                                  side: const BorderSide(color: Colors.white60),
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _isLoadingWallet
+                                      ? '—'
+                                      : _rupiah(pendingBalance),
+                                  style: GoogleFonts.inter(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white),
                                 ),
-                                child: Text('Mutasi', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600)),
-                              ),
-                            ],
-                          ),
-                        ],
+                              ],
+                            ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                ElevatedButton.icon(
+                                  onPressed: _showPayoutDialog,
+                                  icon: const Icon(Icons.arrow_upward_rounded,
+                                      size: 14),
+                                  label: const Text('Tarik Saldo'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: const Color(0xFFC2410C),
+                                    elevation: 0,
+                                    minimumSize: const Size(0, 34),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 6),
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8)),
+                                    textStyle: GoogleFonts.inter(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                                OutlinedButton(
+                                  onPressed: _showTransactions,
+                                  style: OutlinedButton.styleFrom(
+                                    side: const BorderSide(color: Colors.white60),
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size(0, 34),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 6),
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8)),
+                                  ),
+                                  child: Text('Mutasi',
+                                      style: GoogleFonts.inter(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600)),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -566,7 +654,10 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
 
                 Text(
                   'Ringkasan Pesanan Selesai',
-                  style: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.black87),
+                  style: GoogleFonts.inter(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.black87),
                 ),
                 const SizedBox(height: 12),
                 Container(
