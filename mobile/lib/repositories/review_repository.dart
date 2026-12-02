@@ -4,6 +4,19 @@ import '../core/network/api_client.dart';
 class ReviewRepository {
   final ApiClient _api;
   ReviewRepository({ApiClient? api}) : _api = api ?? ApiClient();
+
+  Future<Map<String, dynamic>> getTechnicianReviews({int page = 1}) async {
+    final response = await _api.get(
+      ApiEndpoints.technicianReviews,
+      queryParameters: {'page': page},
+    );
+    final data = response is Map ? response['data'] : null;
+    if (data is! Map) {
+      throw Exception('Riwayat rating tidak dapat dimuat.');
+    }
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<List<Map<String, dynamic>>> getReviews(int technicianId) async {
     final response = await _api.get(
       ApiEndpoints.technicianDetail(technicianId),

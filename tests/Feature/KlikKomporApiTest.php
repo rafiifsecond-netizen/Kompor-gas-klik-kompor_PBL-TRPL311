@@ -52,6 +52,27 @@ class KlikKomporApiTest extends TestCase
             ->assertJsonFragment(['name' => 'Agus Priyanto']);
     }
 
+    public function test_technician_can_view_received_rating_history(): void
+    {
+        $technician = User::where('email', 'agus.teknisi@klikkompor.com')->firstOrFail();
+
+        $this->actingAs($technician)
+            ->getJson('/api/v1/technician/reviews')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.data.0.customer.name', 'Dewi Lestari')
+            ->assertJsonPath('data.data.0.rating', 5)
+            ->assertJsonStructure([
+                'data' => [
+                    'current_page',
+                    'last_page',
+                    'data' => [
+                        '*' => ['customer' => ['name'], 'order' => ['order_number']],
+                    ],
+                ],
+            ]);
+    }
+
     public function test_technician_search_filters_available_service_and_sorts_by_distance(): void
     {
         $technician = User::where('email', 'agus.teknisi@klikkompor.com')->firstOrFail();

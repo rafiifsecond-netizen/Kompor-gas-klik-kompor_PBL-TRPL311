@@ -40,6 +40,7 @@ class ApiEndpoints {
   static String get updateTechnicianServices => '$baseUrl/technician/services';
   static String get technicianRegistrationStatus =>
       '$baseUrl/technician/registration-status';
+    static String get technicianReviews => '$baseUrl/technician/reviews';
 
   // Addresses
   static String get addresses => '$baseUrl/addresses';

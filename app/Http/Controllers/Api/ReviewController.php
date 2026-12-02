@@ -13,6 +13,23 @@ use Illuminate\Http\Request;
 
 class ReviewController extends Controller
 {
+    public function technicianIndex(Request $request): JsonResponse
+    {
+        $reviews = Review::query()
+            ->where('technician_id', $request->user()->id)
+            ->with([
+                'customer:id,name,avatar_url',
+                'order:id,order_number',
+            ])
+            ->latest()
+            ->paginate(20);
+
+        return response()->json([
+            'success' => true,
+            'data' => $reviews,
+        ]);
+    }
+
     /**
      * Customer leaves a review for completed order (Fitur 11: Rating dan Ulasan).
      */

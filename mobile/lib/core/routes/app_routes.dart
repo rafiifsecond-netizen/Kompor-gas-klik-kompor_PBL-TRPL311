@@ -37,5 +37,6 @@ class AppRoutes {
   static const String technicianChat = '/technician/chat';
   static const String technicianServiceHistory = '/technician/service-history';
   static const String technicianProfile = '/technician/profile';
+  static const String technicianRatingHistory = '/technician/rating-history';
   static const String technicianPerformance = '/technician/performance';
 }
