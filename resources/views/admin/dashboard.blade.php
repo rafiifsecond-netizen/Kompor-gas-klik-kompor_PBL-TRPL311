@@ -67,12 +67,6 @@
                 <a href="{{ route('admin.reports') }}" class="flex items-center gap-4 px-5 py-3.5 rounded-xl text-white/70 hover:bg-white/10 hover:text-white font-bold transition">
                     <i data-lucide="bar-chart-2" class="w-5 h-5"></i> Laporan
                 </a>
-                <a href="{{ route('admin.dashboard_management') }}" class="flex items-center gap-4 px-5 py-3.5 rounded-xl text-white/70 hover:bg-white/10 hover:text-white font-bold transition">
-                    <i data-lucide="image" class="w-5 h-5"></i> Banner Dashboard
-                </a>
-                <a href="{{ route('admin.vouchers') }}" class="flex items-center gap-4 px-5 py-3.5 rounded-xl text-white/70 hover:bg-white/10 hover:text-white font-bold transition">
-                    <i data-lucide="ticket" class="w-5 h-5"></i> Voucher
-                </a>
                 <a href="{{ route('admin.settings') }}" class="flex items-center gap-4 px-5 py-3.5 rounded-xl text-white/70 hover:bg-white/10 hover:text-white font-bold transition">
                     <i data-lucide="settings" class="w-5 h-5"></i> Pengaturan
                 </a>
@@ -446,22 +440,16 @@
                     </div>
 
                     <!-- Revenue Card Bottom -->
-                    <div class="mt-4 p-4 rounded-2xl bg-gradient-to-br from-orange-50 to-amber-50 border border-orange-200/80 space-y-3 shadow-sm">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <span class="text-[10px] font-bold text-orange-600 uppercase tracking-wider">Pendapatan Aplikasi (Komisi Bersih)</span>
-                                <h4 class="text-xl font-extrabold text-slate-900 mt-0.5">Rp {{ number_format($stats['commission_income'] ?? 0, 0, ',', '.') }}</h4>
-                                <span class="text-[10px] text-slate-500 font-medium">
-                                    Komisi Bruto: Rp {{ number_format($stats['commission_gross'] ?? 0, 0, ',', '.') }} · Subsidi: Rp {{ number_format($stats['commission_subsidy'] ?? 0, 0, ',', '.') }}
-                                </span>
-                            </div>
-                            <a href="{{ route('admin.reports') }}" class="text-xs font-extrabold text-orange-700 bg-orange-100 hover:bg-orange-200 px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition">
-                                <i data-lucide="bar-chart-2" class="w-3.5 h-3.5"></i> Detail
-                            </a>
+                    <div class="mt-4 p-4 rounded-2xl bg-gradient-to-br from-orange-50 to-amber-50 border border-orange-200/80 flex items-center justify-between shadow-sm">
+                        <div>
+                            <span class="text-[10px] font-bold text-orange-600 uppercase tracking-wider">Pendapatan Bulan Ini</span>
+                            <h4 class="text-xl font-extrabold text-slate-900 mt-0.5">Rp {{ number_format($stats['revenue'], 0, ',', '.') }}</h4>
+                            <span class="text-[10px] text-slate-500 font-medium">Dari Bulan Lalu</span>
                         </div>
-                        <div class="pt-2 border-t border-orange-200/60 flex items-center justify-between text-[11px]">
-                            <span class="text-slate-600 font-semibold">Total Perputaran Transaksi (Lunas):</span>
-                            <span class="font-extrabold text-slate-800">Rp {{ number_format($stats['revenue'], 0, ',', '.') }}</span>
+                        <div class="text-right">
+                            <span class="text-xs font-extrabold text-green-600 bg-green-100 px-2 py-1 rounded-lg flex items-center gap-0.5">
+                                <i data-lucide="arrow-up" class="w-3 h-3"></i> +14%
+                            </span>
                         </div>
                     </div>
                 </div>

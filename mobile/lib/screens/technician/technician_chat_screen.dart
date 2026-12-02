@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import '../../core/constants/api_endpoints.dart';
 import '../../core/constants/app_colors.dart';
 import '../../providers/auth_provider.dart';
 import '../../core/routes/app_routes.dart';
@@ -128,8 +127,6 @@ class _TechnicianChatInboxScreenState extends State<TechnicianChatInboxScreen> {
     await Navigator.pushNamed(context, AppRoutes.technicianChat, arguments: {
       'orderId': orderId,
       'customerName': (customer['name'] ?? 'Pelanggan').toString(),
-      'customerAvatarUrl':
-          _resolveChatAvatarUrl(customer['avatar_url']?.toString()),
       'orderDate':
           order['created_at']?.toString() ?? chat['created_at']?.toString(),
     });
@@ -369,11 +366,7 @@ class _ChatInboxTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(10, 9, 6, 9),
           child: Row(
             children: [
-              _CustomerAvatar(
-                size: 38,
-                avatarUrl:
-                    _resolveChatAvatarUrl(customer['avatar_url']?.toString()),
-              ),
+              const _CustomerAvatar(size: 38),
               const SizedBox(width: 9),
               Expanded(
                 child: Column(
@@ -472,13 +465,11 @@ class TechnicianChatDetailScreen extends StatefulWidget {
     required this.orderId,
     required this.customerName,
     required this.orderDate,
-    this.customerAvatarUrl,
   });
 
   final int orderId;
   final String customerName;
   final String orderDate;
-  final String? customerAvatarUrl;
 
   @override
   State<TechnicianChatDetailScreen> createState() =>
@@ -495,13 +486,11 @@ class _TechnicianChatDetailScreenState
   String? _error;
   List<Map<String, dynamic>> _messages = [];
   int _userId = 0;
-  String? _customerAvatarUrl;
 
   @override
   void initState() {
     super.initState();
     _userId = context.read<AuthProvider>().user?.id ?? 0;
-    _customerAvatarUrl = _resolveChatAvatarUrl(widget.customerAvatarUrl);
     _loadMessages();
   }
 
@@ -509,19 +498,12 @@ class _TechnicianChatDetailScreenState
     try {
       final response = await _repository.getOrderChat(widget.orderId);
       final data = response is Map ? response['data'] : null;
-      final customer = data is Map ? data['customer'] : null;
-      final customerAvatar = customer is Map
-          ? _resolveChatAvatarUrl(customer['avatar_url']?.toString())
-          : null;
       final rows = data is Map ? data['messages'] : null;
       if (response is! Map || response['success'] != true || rows is! List) {
         throw Exception('Pesan tidak dapat dimuat.');
       }
       if (!mounted) return;
       setState(() {
-        if (customerAvatar != null) {
-          _customerAvatarUrl = customerAvatar;
-        }
         _messages = rows
             .whereType<Map>()
             .map((row) => Map<String, dynamic>.from(row))
@@ -621,7 +603,7 @@ class _TechnicianChatDetailScreenState
         titleSpacing: 0,
         title: Row(
           children: [
-            _CustomerAvatar(size: 34, avatarUrl: _customerAvatarUrl),
+            const _CustomerAvatar(size: 34),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -699,7 +681,6 @@ class _TechnicianChatDetailScreenState
                                 text: text,
                                 time: _timeLabel(message['created_at']),
                                 isMe: isMe,
-                                avatarUrl: _customerAvatarUrl,
                               );
                             },
                           ),
@@ -795,13 +776,11 @@ class _MessageBubble extends StatelessWidget {
     required this.text,
     required this.time,
     required this.isMe,
-    this.avatarUrl,
   });
 
   final String text;
   final String time;
   final bool isMe;
-  final String? avatarUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -813,7 +792,7 @@ class _MessageBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (!isMe) ...[
-            _CustomerAvatar(size: 28, avatarUrl: avatarUrl),
+            const _CustomerAvatar(size: 28),
             const SizedBox(width: 7),
           ],
           Flexible(
@@ -864,34 +843,13 @@ class _MessageBubble extends StatelessWidget {
   }
 }
 
-String? _resolveChatAvatarUrl(String? raw) {
-  if (raw == null || raw.trim().isEmpty) return null;
-  final trimmed = raw.trim();
-  if (trimmed.startsWith('/storage/')) {
-    return '${ApiEndpoints.baseUrl}/media/${trimmed.substring('/storage/'.length)}';
-  }
-  if (trimmed.contains('/storage/')) {
-    return '${ApiEndpoints.baseUrl}/media/${trimmed.split('/storage/').last}';
-  }
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    return trimmed;
-  }
-  return '${ApiEndpoints.baseUrl}/media/$trimmed';
-}
-
 class _CustomerAvatar extends StatelessWidget {
-  const _CustomerAvatar({required this.size, this.avatarUrl});
+  const _CustomerAvatar({required this.size});
 
   final double size;
-  final String? avatarUrl;
 
   @override
   Widget build(BuildContext context) {
-    final fallback = Icon(
-      Icons.person_outline_rounded,
-      size: size * 0.68,
-      color: AppColors.chatPurpleDark,
-    );
     return Container(
       width: size,
       height: size,
@@ -899,17 +857,11 @@ class _CustomerAvatar extends StatelessWidget {
         shape: BoxShape.circle,
         color: AppColors.chatPurple,
       ),
-      child: (avatarUrl != null && avatarUrl!.isNotEmpty)
-          ? ClipOval(
-              child: Image.network(
-                avatarUrl!,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => fallback,
-              ),
-            )
-          : fallback,
+      child: Icon(
+        Icons.person_outline_rounded,
+        size: size * 0.68,
+        color: AppColors.chatPurpleDark,
+      ),
     );
   }
 }

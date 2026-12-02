@@ -31,7 +31,7 @@ class _CustomerHelpCenterScreenState extends State<CustomerHelpCenterScreen> {
     {
       'q': 'Metode pembayaran apa saja yang diterima?',
       'a':
-          'Kami menerima QRIS dan pembayaran tunai di tempat.'
+          'Kami menerima transfer bank, pembayaran tunai di tempat, dan dompet digital.'
     },
     {
       'q': 'Bagaimana jika teknisi tidak tersedia?',

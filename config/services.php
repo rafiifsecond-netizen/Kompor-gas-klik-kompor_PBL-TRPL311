@@ -35,16 +35,4 @@ return [
         ],
     ],
 
-    'midtrans' => [
-        'server_key' => env('MIDTRANS_SERVER_KEY', ''),
-        'client_key' => env('MIDTRANS_CLIENT_KEY', ''),
-        'is_production' => (bool) env('MIDTRANS_IS_PRODUCTION', false),
-        'merchant_id' => env('MIDTRANS_MERCHANT_ID', ''),
-    ],
-
-    'routing' => [
-        'osrm_url' => env('ROUTING_OSRM_URL', 'https://router.project-osrm.org/route/v1/driving'),
-        'timeout' => env('ROUTING_TIMEOUT', 5),
-    ],
-
 ];

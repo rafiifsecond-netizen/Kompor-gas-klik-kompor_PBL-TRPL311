@@ -18,16 +18,11 @@ class _TechnicianAdditionalCostScreenState
     extends State<TechnicianAdditionalCostScreen> {
   final _formKey = GlobalKey<FormState>();
   final _itemController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  final _quantityController = TextEditingController(text: '1');
   final _priceController = TextEditingController();
   final _repository = OrderRepository();
   List<Map<String, dynamic>> _addedCosts = [];
-  int? _orderId;
+  int _orderId = 1;
   bool _loaded = false;
-  bool _isLoading = false;
-  bool _isSubmitting = false;
-  String? _errorMessage;
 
   @override
   void didChangeDependencies() {
@@ -35,106 +30,48 @@ class _TechnicianAdditionalCostScreenState
     if (_loaded) return;
     _loaded = true;
     final args = RouteArgs.map(context);
-    _orderId = int.tryParse(
-      (args?['orderId'] ?? args?['id'])?.toString() ?? '',
-    );
-    if (_orderId != null) {
-      _loadCosts();
-    } else {
-      _errorMessage = 'ID pesanan tidak ditemukan.';
-    }
+    final value = args?['orderId'];
+    if (value is int) _orderId = value;
+    _loadCosts();
   }
 
   Future<void> _loadCosts() async {
-    final orderId = _orderId;
-    if (orderId == null) return;
+    final response = await _repository.getAdditionalCosts(_orderId);
+    if (!mounted) return;
+    final data = response is Map ? response['data'] : null;
     setState(() {
-      _isLoading = true;
-      _errorMessage = null;
+      _addedCosts = data is List
+          ? data.whereType<Map>().map(Map<String, dynamic>.from).toList()
+          : [];
     });
-    try {
-      final response = await _repository.getAdditionalCosts(orderId);
-      if (response is! Map ||
-          response['success'] != true ||
-          response['data'] is! List) {
-        throw Exception('Daftar biaya tambahan tidak tersedia.');
-      }
-      if (!mounted) return;
-      setState(() {
-        _addedCosts = (response['data'] as List)
-            .whereType<Map>()
-            .map(Map<String, dynamic>.from)
-            .toList();
-        _isLoading = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _errorMessage = error.toString().replaceFirst('Exception: ', '');
-      });
-    }
   }
 
   Future<void> _addCost() async {
     if (!_formKey.currentState!.validate()) return;
-    final orderId = _orderId;
-    if (orderId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ID pesanan tidak ditemukan.')),
-      );
-      return;
-    }
     final itemName = _itemController.text.trim();
-    final description = _descriptionController.text.trim();
-    final quantity = int.parse(_quantityController.text.trim());
-    final unitPrice = int.parse(_priceController.text.trim());
-    setState(() => _isSubmitting = true);
-    try {
-      await _repository.addAdditionalCost(orderId, {
-        'item_name': itemName,
-        'description': description,
-        'quantity': quantity,
-        'unit_price': unitPrice,
-      });
-      _itemController.clear();
-      _descriptionController.clear();
-      _quantityController.text = '1';
-      _priceController.clear();
-      await _loadCosts();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pengajuan biaya menunggu persetujuan pelanggan.'),
-        ),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Biaya gagal ditambahkan: $error')),
-      );
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
-    }
+    final price = int.parse(_priceController.text.trim());
+    await _repository.addAdditionalCost(_orderId, {
+      'item_name': itemName,
+      'quantity': 1,
+      'subtotal': price,
+      'status': 'pending',
+    });
+    _itemController.clear();
+    _priceController.clear();
+    await _loadCosts();
   }
 
   @override
   void dispose() {
     _itemController.dispose();
-    _descriptionController.dispose();
-    _quantityController.dispose();
     _priceController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalAdditional =
-        _addedCosts.where((item) => item['status'] == 'approved').fold<int>(
-              0,
-              (sum, item) =>
-                  sum + (int.tryParse(item['subtotal']?.toString() ?? '') ?? 0),
-            );
+    final totalAdditional = _addedCosts.fold<int>(
+        0, (sum, item) => sum + ((item['subtotal'] as num?)?.toInt() ?? 0));
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -179,56 +116,20 @@ class _TechnicianAdditionalCostScreenState
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
-                      controller: _descriptionController,
-                      maxLines: 3,
-                      maxLength: 1000,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        labelText: 'Uraian kebutuhan/kerusakan',
-                        hintText:
-                            'Jelaskan barang yang diperlukan atau kerusakan tak terduga',
-                      ),
-                      validator: (value) => Validators.required(
-                        value,
-                        label: 'Uraian biaya',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _quantityController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Jumlah'),
-                      validator: (value) {
-                        final quantity = int.tryParse(value?.trim() ?? '');
-                        return quantity == null ||
-                                quantity < 1 ||
-                                quantity > 1000
-                            ? 'Jumlah harus antara 1 dan 1000'
-                            : null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
                       controller: _priceController,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
-                          labelText: 'Harga satuan (Rp)', hintText: '50000'),
-                      validator: (value) {
-                        final price = int.tryParse(value?.trim() ?? '');
-                        return price == null || price < 1
-                            ? 'Masukkan harga satuan lebih dari nol'
-                            : null;
-                      },
+                          labelText: 'Harga Sparepart (Rp)', hintText: '50000'),
+                      validator: (value) =>
+                          Validators.positiveNumber(value, label: 'Harga'),
                     ),
                     const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
-                        onPressed: _isSubmitting ? null : _addCost,
+                        onPressed: _addCost,
                         icon: const Icon(Icons.add_rounded),
-                        label: Text(
-                          _isSubmitting ? 'Mengirim...' : 'Ajukan Biaya',
-                        ),
+                        label: const Text('Tambah ke Daftar'),
                         style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFFFF7A00),
                             foregroundColor: Colors.white),
@@ -243,27 +144,12 @@ class _TechnicianAdditionalCostScreenState
                 style: GoogleFonts.inter(
                     fontSize: 15, fontWeight: FontWeight.bold)),
             const SizedBox(height: 12),
-            if (_isLoading)
-              const Center(child: CircularProgressIndicator())
-            else if (_errorMessage != null)
-              Row(
-                children: [
-                  Expanded(child: Text(_errorMessage!)),
-                  TextButton(
-                    onPressed: _loadCosts,
-                    child: const Text('Coba lagi'),
-                  ),
-                ],
-              )
-            else if (_addedCosts.isEmpty)
-              const Text('Belum ada biaya tambahan yang diajukan.')
-            else
-              ..._addedCosts.map((cost) => _CostRow(cost: cost)),
+            ..._addedCosts.map((cost) => _CostRow(cost: cost)),
             const Divider(height: 32),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Total yang disetujui:',
+                Text('Total Biaya Tambahan:',
                     style: GoogleFonts.inter(
                         fontSize: 15, fontWeight: FontWeight.bold)),
                 Text('Rp $totalAdditional',
@@ -287,15 +173,7 @@ class _CostRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = cost['item_name'] ?? cost['item'] ?? 'Sparepart';
-    final description = cost['description']?.toString() ?? '';
-    final quantity = int.tryParse(cost['quantity']?.toString() ?? '') ?? 1;
-    final unitPrice = int.tryParse(cost['unit_price']?.toString() ?? '') ?? 0;
-    final amount = int.tryParse(cost['subtotal']?.toString() ?? '') ?? 0;
-    final status = switch (cost['status']) {
-      'approved' => 'Disetujui',
-      'rejected' => 'Ditolak',
-      _ => 'Menunggu persetujuan',
-    };
+    final amount = cost['subtotal'] ?? cost['price'] ?? 0;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
@@ -303,35 +181,16 @@ class _CostRow extends StatelessWidget {
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppColors.cardBorder)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  name.toString(),
-                  style: GoogleFonts.inter(fontWeight: FontWeight.w600),
-                ),
-              ),
-              Text(
-                'Rp $amount',
-                style: GoogleFonts.inter(
-                  fontWeight: FontWeight.bold,
-                  color: const Color(0xFFFF7A00),
-                ),
-              ),
-            ],
-          ),
-          if (description.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(description, style: GoogleFonts.inter(fontSize: 12)),
-          ],
-          const SizedBox(height: 4),
-          Text(
-            '$quantity × Rp $unitPrice · $status',
-            style: GoogleFonts.inter(fontSize: 11, color: Colors.black54),
-          ),
+          Expanded(
+              child: Text(name.toString(),
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(fontWeight: FontWeight.w600))),
+          Text('Rp $amount',
+              style: GoogleFonts.inter(
+                  fontWeight: FontWeight.bold, color: const Color(0xFFFF7A00))),
         ],
       ),
     );

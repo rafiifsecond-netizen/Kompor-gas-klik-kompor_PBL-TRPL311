@@ -1,9 +1,7 @@
 // ignore_for_file: prefer_const_constructors
 
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_radius.dart';
@@ -13,8 +11,6 @@ import '../../core/routes/app_routes.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/user_model.dart';
 import '../../repositories/profile_repository.dart';
-import '../../repositories/service_repository.dart';
-import '../../core/utils/app_feedback.dart';
 import '../../core/utils/validators.dart';
 
 class TechnicianProfileScreen extends StatefulWidget {
@@ -26,10 +22,8 @@ class TechnicianProfileScreen extends StatefulWidget {
 
 class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
   final _profileRepository = ProfileRepository();
-  final _serviceRepository = ServiceRepository();
   late UserModel _profileUser;
   late Map<String, dynamic> _profileStatistics;
-  bool _isUploadingAvatar = false;
 
   @override
   void initState() {
@@ -46,10 +40,7 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
       if (!mounted) return;
       setState(() {
         final user = profile['user'];
-        if (user is UserModel) {
-          _profileUser = user;
-          context.read<AuthProvider>().setUser(user);
-        }
+        if (user is UserModel) _profileUser = user;
         final stats = profile['statistics'];
         if (stats is Map) {
           _profileStatistics = Map<String, dynamic>.from(stats);
@@ -65,9 +56,7 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
     final profileData = <String, dynamic>{
       'statistics': _profileStatistics,
     };
-    final user = (auth.user != null && auth.user!.id != 0)
-        ? auth.user!
-        : _profileUser;
+    final user = _profileUser;
     final profile = user.technicianProfile ??
         TechnicianProfileModel(
           id: 0,
@@ -79,11 +68,7 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
     final int completedJobs = profile.totalCompletedOrders;
     final int reviewCount = profile.totalReviews;
     final chatResponseRate =
-        profileData['statistics']['chat_response_rate'] as String? ??
-            profile.chatResponseRate ??
-            '-';
-
-    final showBack = widget.showBackButton || Navigator.canPop(context);
+        profileData['statistics']['chat_response_rate'] as String? ?? '-';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -97,8 +82,8 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
             overflow: TextOverflow.ellipsis),
         backgroundColor: Colors.white,
         elevation: 0.5,
-        automaticallyImplyLeading: showBack,
-        leading: showBack
+        automaticallyImplyLeading: widget.showBackButton,
+        leading: widget.showBackButton
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded, color: Colors.black),
                 onPressed: () => Navigator.pop(context),
@@ -129,87 +114,21 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
               ),
               child: Row(
                 children: [
-                  GestureDetector(
-                    onTap: () => _pickAndUploadAvatar(user),
-                    child: Stack(
-                      children: [
-                        Container(
-                          width: 72,
-                          height: 72,
-                          decoration: const BoxDecoration(
-                              shape: BoxShape.circle, color: Colors.white),
-                          child: _isUploadingAvatar
-                              ? const Center(
-                                  child: SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2.5),
-                                  ),
-                                )
-                              : (user.avatarUrl != null &&
-                                      user.avatarUrl!.isNotEmpty)
-                                  ? ClipOval(
-                                      child: Image.network(
-                                        user.avatarUrl!,
-                                        key: ValueKey(user.avatarUrl),
-                                        width: 72,
-                                        height: 72,
-                                        fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => Center(
-                                      child: Text(
-                                        user.name.isNotEmpty
-                                            ? user.name
-                                                .substring(
-                                                    0,
-                                                    user.name.length >= 2
-                                                        ? 2
-                                                        : 1)
-                                                .toUpperCase()
-                                            : 'TK',
-                                        style: GoogleFonts.inter(
-                                            fontSize: 24,
-                                            fontWeight: FontWeight.bold,
-                                            color: AppColors.primary),
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              : Center(
-                                  child: Text(
-                                    user.name.isNotEmpty
-                                        ? user.name
-                                            .substring(
-                                                0,
-                                                user.name.length >= 2 ? 2 : 1)
-                                            .toUpperCase()
-                                        : 'TK',
-                                    style: GoogleFonts.inter(
-                                        fontSize: 24,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primary),
-                                  ),
-                                ),
-                        ),
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            padding: const EdgeInsets.all(5),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                  color: AppColors.primary, width: 1.5),
-                            ),
-                            child: const Icon(
-                              Icons.camera_alt_rounded,
-                              size: 14,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ),
-                      ],
+                  Container(
+                    width: 70,
+                    height: 70,
+                    decoration: const BoxDecoration(
+                        shape: BoxShape.circle, color: Colors.white),
+                    child: Center(
+                      child: Text(
+                        user.name.isNotEmpty
+                            ? user.name.substring(0, 2).toUpperCase()
+                            : 'TK',
+                        style: GoogleFonts.inter(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 16),
@@ -322,74 +241,6 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
             ),
             const SizedBox(height: 24),
 
-            // Layanan yang Ditangani Section
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    'Layanan yang Saya Tangani',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: () => _showEditServicesModal(user, profile),
-                  icon: const Icon(Icons.tune_rounded, size: 16),
-                  label: const Text('Atur Layanan'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: AppRadius.large,
-                border: Border.all(color: AppColors.cardBorder),
-              ),
-              child: profile.offeredServices.isEmpty && profile.skills.isEmpty
-                  ? Text(
-                      'Belum ada layanan yang dipilih. Ketuk "Atur Layanan" untuk memilih layanan perbaikan yang Anda kuasai.',
-                      style: GoogleFonts.inter(
-                        fontSize: 12.5,
-                        color: AppColors.textSecondary,
-                      ),
-                    )
-                  : Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: (profile.offeredServices.isNotEmpty
-                              ? profile.offeredServices
-                                  .map((s) =>
-                                      s['service_item']?['name']?.toString() ??
-                                      '')
-                                  .where((n) => n.isNotEmpty)
-                                  .toList()
-                              : profile.skills)
-                          .map((name) => Chip(
-                                label: Text(
-                                  name,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                                backgroundColor: AppColors.primaryLight,
-                                side: BorderSide.none,
-                                visualDensity: VisualDensity.compact,
-                              ))
-                          .toList(),
-                    ),
-            ),
-            const SizedBox(height: 24),
-
             // Details Section
             Text('Informasi Akun',
                 style: GoogleFonts.inter(
@@ -445,202 +296,11 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
     );
   }
 
-  Future<void> _showEditServicesModal(
-      UserModel currentUser, TechnicianProfileModel currentProfile) async {
-    List<dynamic> allServices = [];
-    try {
-      allServices = await _serviceRepository.getServices();
-    } catch (e) {
-      if (!mounted) return;
-      AppFeedback.error(context, 'Gagal memuat daftar layanan: $e');
-      return;
-    }
-
-    if (!mounted) return;
-    final selectedIds = currentProfile.offeredServiceIds.toSet();
-    bool isSaving = false;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) => SafeArea(
-          child: SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.72,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Pilih Layanan yang Ditangani',
-                        style: GoogleFonts.inter(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    'Pelanggan akan melihat daftar layanan ini pada profil Anda.',
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Divider(height: 1),
-                  Expanded(
-                    child: allServices.isEmpty
-                        ? const Center(child: Text('Katalog layanan kosong.'))
-                        : ListView.builder(
-                            itemCount: allServices.length,
-                            itemBuilder: (_, index) {
-                              final item = allServices[index];
-                              final int id = item is Map
-                                  ? (int.tryParse(item['id'].toString()) ?? 0)
-                                  : 0;
-                              final String title = item is Map
-                                  ? (item['name']?.toString() ?? 'Layanan')
-                                  : 'Layanan';
-                              final String categoryName = item is Map &&
-                                      item['category'] is Map
-                                  ? (item['category']['name']?.toString() ?? '')
-                                  : '';
-                              final checked = selectedIds.contains(id);
-                              return CheckboxListTile(
-                                value: checked,
-                                activeColor: AppColors.primary,
-                                title: Text(
-                                  title,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                subtitle: categoryName.isNotEmpty
-                                    ? Text(
-                                        categoryName,
-                                        style: GoogleFonts.inter(fontSize: 11.5),
-                                      )
-                                    : null,
-                                onChanged: (val) {
-                                  setModalState(() {
-                                    if (val == true) {
-                                      selectedIds.add(id);
-                                    } else {
-                                      selectedIds.remove(id);
-                                    }
-                                  });
-                                },
-                              );
-                            },
-                          ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: isSaving
-                          ? null
-                          : () async {
-                              setModalState(() => isSaving = true);
-                              try {
-                                final updatedProfile =
-                                    await _profileRepository
-                                        .updateTechnicianServices(
-                                            selectedIds.toList());
-                                if (!mounted) return;
-                                final updatedUser = currentUser.copyWith(
-                                  technicianProfile: updatedProfile,
-                                );
-                                setState(() => _profileUser = updatedUser);
-                                this.context
-                                    .read<AuthProvider>()
-                                    .setUser(updatedUser);
-                                if (ctx.mounted) Navigator.pop(ctx);
-                                AppFeedback.success(
-                                  this.context,
-                                  'Layanan yang ditangani berhasil disimpan!',
-                                );
-                              } catch (e) {
-                                setModalState(() => isSaving = false);
-                                if (ctx.mounted) {
-                                  AppFeedback.error(
-                                    ctx,
-                                    'Gagal menyimpan layanan: ${e.toString().replaceFirst('Exception: ', '')}',
-                                  );
-                                }
-                              }
-                            },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: isSaving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                  color: Colors.white, strokeWidth: 2),
-                            )
-                          : const Text('Simpan Daftar Layanan'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _pickAndUploadAvatar(UserModel currentUser) async {
-    if (_isUploadingAvatar) return;
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _isUploadingAvatar = true);
-    final ok = await _saveProfile(
-      name: currentUser.name,
-      phone: currentUser.phone ?? '',
-      address: currentUser.address ?? '',
-      currentUser: currentUser,
-      avatar: picked,
-    );
-    if (!mounted) return;
-    setState(() => _isUploadingAvatar = false);
-    if (ok) {
-      AppFeedback.success(context, 'Foto profil teknisi berhasil diperbarui!');
-    } else {
-      AppFeedback.error(context, 'Gagal mengunggah foto profil.');
-    }
-  }
-
   Future<bool> _saveProfile({
     required String name,
     required String phone,
     required String address,
     required UserModel currentUser,
-    XFile? avatar,
   }) async {
     try {
       final updated = await _profileRepository.updateProfile(
@@ -648,12 +308,8 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
         name: name,
         phone: phone,
         address: address,
-        avatar: avatar,
       );
-      if (mounted) {
-        setState(() => _profileUser = updated);
-        context.read<AuthProvider>().setUser(updated);
-      }
+      if (mounted) setState(() => _profileUser = updated);
       return true;
     } catch (_) {
       return false;
@@ -674,8 +330,6 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) {
         bool isLoading = false;
-        XFile? pickedAvatar;
-        Uint8List? pickedPreviewBytes;
         return StatefulBuilder(
           builder: (context, setStateModal) {
             return Padding(
@@ -703,72 +357,6 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
                     ],
                   ),
                   const Divider(),
-                  const SizedBox(height: 8),
-                  Center(
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 72,
-                          height: 72,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AppColors.primaryLight,
-                            border: Border.all(
-                                color: AppColors.primary, width: 1.5),
-                          ),
-                          child: pickedPreviewBytes != null
-                              ? ClipOval(
-                                  child: Image.memory(
-                                    pickedPreviewBytes!,
-                                    width: 72,
-                                    height: 72,
-                                    fit: BoxFit.cover,
-                                  ),
-                                )
-                              : (currentUser.avatarUrl != null &&
-                                      currentUser.avatarUrl!.isNotEmpty)
-                                  ? ClipOval(
-                                      child: Image.network(
-                                        currentUser.avatarUrl!,
-                                        width: 72,
-                                        height: 72,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) =>
-                                            const Icon(Icons.person_rounded,
-                                                size: 36,
-                                                color: AppColors.primary),
-                                      ),
-                                    )
-                                  : const Icon(Icons.person_rounded,
-                                      size: 36, color: AppColors.primary),
-                        ),
-                        TextButton.icon(
-                          onPressed: isLoading
-                              ? null
-                              : () async {
-                                  final picker = ImagePicker();
-                                  final file = await picker.pickImage(
-                                    source: ImageSource.gallery,
-                                    imageQuality: 85,
-                                  );
-                                  if (file != null) {
-                                    final bytes = await file.readAsBytes();
-                                    setStateModal(() {
-                                      pickedAvatar = file;
-                                      pickedPreviewBytes = bytes;
-                                    });
-                                  }
-                                },
-                          icon: const Icon(Icons.camera_alt_outlined, size: 16),
-                          label: Text(
-                            pickedAvatar != null
-                                ? 'Ganti Foto Terpilih'
-                                : 'Ubah Foto Profil',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                   const SizedBox(height: 8),
                   TextFormField(
                     controller: nameCtrl,
@@ -819,7 +407,6 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
                                 phone: phoneCtrl.text.trim(),
                                 address: addressCtrl.text.trim(),
                                 currentUser: currentUser,
-                                avatar: pickedAvatar,
                               );
                               setStateModal(() => isLoading = false);
                               if (ctx.mounted) {

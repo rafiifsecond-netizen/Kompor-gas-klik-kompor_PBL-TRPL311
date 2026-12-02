@@ -22,9 +22,9 @@ class OrderItem extends Model
     protected function casts(): array
     {
         return [
-            'unit_price' => 'integer',
+            'unit_price' => 'decimal:2',
             'quantity' => 'integer',
-            'total_price' => 'integer',
+            'total_price' => 'decimal:2',
         ];
     }
 

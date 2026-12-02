@@ -8,7 +8,6 @@ import '../../repositories/address_repository.dart';
 import '../../core/utils/validators.dart';
 import '../../core/utils/app_feedback.dart';
 import '../../core/constants/app_colors.dart';
-import '../../services/location_service.dart';
 
 class Address {
   final int id;
@@ -29,17 +28,6 @@ class Address {
     this.latitude,
     this.longitude,
   });
-
-  bool get hasUsableLocation =>
-      latitude != null &&
-      longitude != null &&
-      latitude!.isFinite &&
-      longitude!.isFinite &&
-      latitude! >= -90 &&
-      latitude! <= 90 &&
-      longitude! >= -180 &&
-      longitude! <= 180 &&
-      !(latitude == -6.2088 && longitude == 106.8456);
 
   Address copyWith({
     int? id,
@@ -88,7 +76,6 @@ class _CustomerSelectAddressScreenState
   final List<Address> _addresses = [];
   final _repository = AddressRepository();
   bool _isLoading = true;
-  bool _isGettingLocation = false;
   int? _selectedId;
 
   @override
@@ -113,10 +100,6 @@ class _CustomerSelectAddressScreenState
           final isDef = row['is_default'] == true ||
               row['is_default'] == 1 ||
               row['is_default'] == '1';
-          final latitude = double.tryParse(row['latitude']?.toString() ?? '');
-          final longitude = double.tryParse(row['longitude']?.toString() ?? '');
-          final hasLegacyPlaceholder =
-              latitude == -6.2088 && longitude == 106.8456;
           return Address(
             row['id'] is int
                 ? row['id'] as int
@@ -127,8 +110,8 @@ class _CustomerSelectAddressScreenState
             row['full_address'] as String? ?? '',
             isDef,
             notes: row['notes'] as String?,
-            latitude: hasLegacyPlaceholder ? null : latitude,
-            longitude: hasLegacyPlaceholder ? null : longitude,
+            latitude: double.tryParse(row['latitude']?.toString() ?? ''),
+            longitude: double.tryParse(row['longitude']?.toString() ?? ''),
           );
         }));
 
@@ -204,77 +187,6 @@ class _CustomerSelectAddressScreenState
     }
   }
 
-  Future<void> _useCurrentLocation() async {
-    setState(() => _isGettingLocation = true);
-    try {
-      final position = await LocationService().currentPositionOrThrow();
-      if (!mounted) return;
-
-      final addressController = TextEditingController();
-      final addressDetail = await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Gunakan Lokasi Terkini'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Koordinat GPS: ${position.latitude.toStringAsFixed(6)}, '
-                '${position.longitude.toStringAsFixed(6)}',
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: addressController,
-                decoration: const InputDecoration(
-                  labelText: 'Jalan atau patokan (opsional)',
-                  hintText: 'Contoh: dekat gerbang utama',
-                ),
-                textCapitalization: TextCapitalization.sentences,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, addressController.text.trim()),
-              child: const Text('Gunakan Lokasi'),
-            ),
-          ],
-        ),
-      );
-      addressController.dispose();
-      if (addressDetail == null || !mounted) return;
-
-      final coordinates =
-          '${position.latitude.toStringAsFixed(6)}, ${position.longitude.toStringAsFixed(6)}';
-      Navigator.pop(context, {
-        'id': 0,
-        'label': 'Lokasi saat ini',
-        'name': '',
-        'phone': '',
-        'address': addressDetail.isEmpty
-            ? 'Lokasi GPS: $coordinates'
-            : '$addressDetail (GPS: $coordinates)',
-        'latitude': position.latitude,
-        'longitude': position.longitude,
-      });
-    } catch (error) {
-      if (mounted) {
-        AppFeedback.error(
-          context,
-          error.toString().replaceFirst('Bad state: ', ''),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isGettingLocation = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final selecting = RouteArgs.of<String>(context) == 'select';
@@ -332,28 +244,6 @@ class _CustomerSelectAddressScreenState
                   ),
                 ),
               ),
-              if (selecting) ...[
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: OutlinedButton.icon(
-                    onPressed: _isGettingLocation ? null : _useCurrentLocation,
-                    icon: _isGettingLocation
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.my_location_rounded),
-                    label: Text(
-                      _isGettingLocation
-                          ? 'Mengambil lokasi...'
-                          : 'Gunakan Lokasi Terkini',
-                    ),
-                  ),
-                ),
-              ],
               const SizedBox(height: 16),
               if (_isLoading)
                 const Padding(
@@ -404,7 +294,8 @@ class _CustomerSelectAddressScreenState
           const SizedBox(height: 16),
           Text(
             'Belum Ada Alamat Tersimpan',
-            style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700),
+            style:
+                GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
@@ -435,13 +326,6 @@ class _CustomerSelectAddressScreenState
         borderRadius: BorderRadius.circular(16),
         onTap: () {
           if (selecting) {
-            if (!address.hasUsableLocation) {
-              AppFeedback.error(
-                context,
-                'Alamat ini belum memiliki koordinat GPS. Edit alamat untuk mengambil lokasi terkini.',
-              );
-              return;
-            }
             Navigator.pop(context, address.toSelectionPayload());
           } else {
             setState(() => _selectedId = address.id);
@@ -492,27 +376,6 @@ class _CustomerSelectAddressScreenState
                 address.detail,
                 style: GoogleFonts.inter(fontSize: 13, height: 1.4),
               ),
-              if (!address.hasUsableLocation) ...[
-                const SizedBox(height: 6),
-                Text(
-                  'Lokasi GPS belum diatur',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: AppColors.danger,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ] else ...[
-                const SizedBox(height: 6),
-                Text(
-                  'GPS: ${address.latitude!.toStringAsFixed(6)}, '
-                  '${address.longitude!.toStringAsFixed(6)}',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
               if (address.notes != null && address.notes!.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
@@ -582,24 +445,12 @@ class _AddressFormSheet extends StatefulWidget {
 
 class _AddressFormSheetState extends State<_AddressFormSheet> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameCtrl,
-      _phoneCtrl,
-      _addressCtrl,
-      _notesCtrl;
+  late final TextEditingController _nameCtrl, _phoneCtrl, _addressCtrl, _notesCtrl;
   late String _label;
   late bool _isDefault;
-  double? _latitude;
-  double? _longitude;
   bool _isSaving = false;
-  bool _isGettingLocation = false;
 
-  final List<String> _labelOptions = [
-    'Rumah',
-    'Kantor',
-    'Apartemen',
-    'Kos',
-    'Lainnya'
-  ];
+  final List<String> _labelOptions = ['Rumah', 'Kantor', 'Apartemen', 'Kos', 'Lainnya'];
 
   @override
   void initState() {
@@ -611,10 +462,6 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     _notesCtrl = TextEditingController(text: a?.notes ?? '');
     _label = a?.label ?? 'Rumah';
     _isDefault = a?.isDefault ?? false;
-    final hasLegacyPlaceholder =
-        a?.latitude == -6.2088 && a?.longitude == 106.8456;
-    _latitude = hasLegacyPlaceholder ? null : a?.latitude;
-    _longitude = hasLegacyPlaceholder ? null : a?.longitude;
   }
 
   @override
@@ -624,31 +471,6 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     _addressCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _captureCurrentLocation() async {
-    setState(() => _isGettingLocation = true);
-    try {
-      final position = await LocationService().currentPositionOrThrow();
-      if (!mounted) return;
-      setState(() {
-        _latitude = position.latitude;
-        _longitude = position.longitude;
-      });
-      AppFeedback.success(
-        context,
-        'Lokasi GPS berhasil diambil. Simpan alamat untuk menerapkannya.',
-      );
-    } catch (error) {
-      if (mounted) {
-        AppFeedback.error(
-          context,
-          error.toString().replaceFirst('Bad state: ', ''),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isGettingLocation = false);
-    }
   }
 
   Future<void> _submit() async {
@@ -663,8 +485,8 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
         'full_address': _addressCtrl.text.trim(),
         'notes': _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
         'is_default': _isDefault,
-        'latitude': _latitude,
-        'longitude': _longitude,
+        'latitude': widget.address?.latitude ?? -6.2088,
+        'longitude': widget.address?.longitude ?? 106.8456,
       };
 
       final res = await AddressRepository().save(
@@ -676,9 +498,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
 
       final savedId = res['id'] is int
           ? res['id'] as int
-          : int.tryParse(res['id']?.toString() ?? '') ??
-              widget.address?.id ??
-              0;
+          : int.tryParse(res['id']?.toString() ?? '') ?? widget.address?.id ?? 0;
 
       final savedAddress = Address(
         savedId,
@@ -687,9 +507,9 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
         _phoneCtrl.text.trim(),
         _addressCtrl.text.trim(),
         _isDefault,
-        notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
-        latitude: _latitude,
-        longitude: _longitude,
+        notes: _notesCtrl.text.trim(),
+        latitude: widget.address?.latitude ?? -6.2088,
+        longitude: widget.address?.longitude ?? 106.8456,
       );
 
       Navigator.pop(context, savedAddress);
@@ -728,13 +548,10 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Text(
-                      isEdit ? 'Edit Alamat' : 'Tambah Alamat Baru',
-                      style: GoogleFonts.inter(
-                          fontSize: 18, fontWeight: FontWeight.w700),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  Text(
+                    isEdit ? 'Edit Alamat' : 'Tambah Alamat Baru',
+                    style: GoogleFonts.inter(
+                        fontSize: 18, fontWeight: FontWeight.w700),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded),
@@ -767,7 +584,9 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                       color: isSelected ? AppColors.primary : Colors.black87,
                     ),
                     side: BorderSide(
-                      color: isSelected ? AppColors.primary : AppColors.border,
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.border,
                     ),
                   );
                 }).toList(),
@@ -816,42 +635,6 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                     Validators.required(v, label: 'Alamat lengkap'),
               ),
               const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: _isGettingLocation ? null : _captureCurrentLocation,
-                icon: _isGettingLocation
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.my_location_rounded),
-                label: Text(
-                  _isGettingLocation
-                      ? 'Mengambil lokasi...'
-                      : 'Ambil Lokasi Terkini',
-                ),
-              ),
-              if (_latitude != null && _longitude != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'GPS: ${_latitude!.toStringAsFixed(6)}, '
-                  '${_longitude!.toStringAsFixed(6)}',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ] else ...[
-                const SizedBox(height: 4),
-                Text(
-                  'Koordinat diperlukan untuk mencari teknisi terdekat.',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 14),
               TextFormField(
                 controller: _notesCtrl,
                 decoration: InputDecoration(
@@ -863,24 +646,21 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                 ),
               ),
               const SizedBox(height: 10),
-              Material(
-                color: Colors.transparent,
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _isDefault,
-                  activeThumbColor: AppColors.primary,
-                  activeTrackColor: AppColors.primaryLight,
-                  onChanged: (val) => setState(() => _isDefault = val),
-                  title: Text(
-                    'Jadikan Alamat Utama',
-                    style: GoogleFonts.inter(
-                        fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    'Alamat ini akan otomatis dipilih saat melakukan booking servis',
-                    style: GoogleFonts.inter(
-                        fontSize: 11.5, color: AppColors.textSecondary),
-                  ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _isDefault,
+                activeThumbColor: AppColors.primary,
+                activeTrackColor: AppColors.primaryLight,
+                onChanged: (val) => setState(() => _isDefault = val),
+                title: Text(
+                  'Jadikan Alamat Utama',
+                  style: GoogleFonts.inter(
+                      fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  'Alamat ini akan otomatis dipilih saat melakukan booking servis',
+                  style: GoogleFonts.inter(
+                      fontSize: 11.5, color: AppColors.textSecondary),
                 ),
               ),
               const SizedBox(height: 20),
