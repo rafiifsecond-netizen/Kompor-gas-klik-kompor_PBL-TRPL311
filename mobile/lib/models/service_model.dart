@@ -143,43 +143,9 @@ class ServiceModel {
     return Icons.build_rounded;
   }
 
-  Color get simpleIconColor {
-    final text = '$name $slug ${category?.name ?? ''}'.toLowerCase();
-    if (text.contains('bocor') ||
-        text.contains('regulator') ||
-        text.contains('pipa')) {
-      return const Color(0xFFE11D48);
-    }
-    if (text.contains('pemantik') || text.contains('knob')) {
-      return const Color(0xFFEA580C);
-    }
-    if (text.contains('tanam') || text.contains('hob')) {
-      return const Color(0xFF2563EB);
-    }
-    if (text.contains('oven') || text.contains('freestanding')) {
-      return const Color(0xFF7C3AED);
-    }
-    return const Color(0xFF059669);
-  }
+  Color get simpleIconColor => const Color(0xFFFA7D10);
 
-  Color get simpleIconBgColor {
-    final text = '$name $slug ${category?.name ?? ''}'.toLowerCase();
-    if (text.contains('bocor') ||
-        text.contains('regulator') ||
-        text.contains('pipa')) {
-      return const Color(0xFFFFF1F2);
-    }
-    if (text.contains('pemantik') || text.contains('knob')) {
-      return const Color(0xFFFFF3E8);
-    }
-    if (text.contains('tanam') || text.contains('hob')) {
-      return const Color(0xFFEFF6FF);
-    }
-    if (text.contains('oven') || text.contains('freestanding')) {
-      return const Color(0xFFF5F3FF);
-    }
-    return const Color(0xFFECFDF5);
-  }
+  Color get simpleIconBgColor => const Color(0xFFFFF3E8);
 
   factory ServiceModel.fromJson(Map<String, dynamic> json) {
     return ServiceModel(
