@@ -95,33 +95,61 @@ class _CustomerCatalogScreenState extends State<CustomerCatalogScreen> {
     );
   }
 
-  Widget _card(ServiceModel service) => Card(
-        margin: const EdgeInsets.only(bottom: 12),
-        child: ListTile(
-          contentPadding: const EdgeInsets.all(12),
-          leading: const CircleAvatar(
-              backgroundColor: AppColors.primaryLight,
-              child: Icon(Icons.build_rounded, color: AppColors.primary)),
-          title: Text(service.name,
-              style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
-          subtitle: Text(
-            '${service.category?.name ?? 'Layanan'}\n${AppConstants.formatCurrency(service.price)} • ${service.estimatedDurationMinutes} menit',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+  Widget _card(ServiceModel service) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(12),
+        leading: Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            color: service.simpleIconBgColor,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: service.simpleIconColor.withValues(alpha: 0.14),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
-          isThreeLine: true,
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.pushNamed(
-              context, AppRoutes.customerServiceDetail,
-              arguments: {
-                'id': service.id,
-                'name': service.name,
-                'description': service.description ?? '',
-                'hargaMulai': AppConstants.formatCurrency(service.price),
-                'estimasi': '${service.estimatedDurationMinutes} menit'
-              }),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.asset(
+              service.fallbackIconAsset,
+              width: 52,
+              height: 52,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Icon(
+                service.simpleIcon,
+                size: 24,
+                color: service.simpleIconColor,
+              ),
+            ),
+          ),
         ),
-      );
+        title: Text(service.name,
+            style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
+        subtitle: Text(
+          '${service.category?.name ?? 'Layanan'}\n${AppConstants.formatCurrency(service.price)} • ${service.estimatedDurationMinutes} menit',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        isThreeLine: true,
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.pushNamed(
+            context, AppRoutes.customerServiceDetail,
+            arguments: {
+              'id': service.id,
+              'name': service.name,
+              'description': service.description ?? '',
+              'hargaMulai': AppConstants.formatCurrency(service.price),
+              'estimasi': '${service.estimatedDurationMinutes} menit'
+            }),
+      ),
+    );
+  }
 }
 
 class _Error extends StatelessWidget {

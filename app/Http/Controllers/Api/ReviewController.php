@@ -39,7 +39,9 @@ class ReviewController extends Controller
 
         $validated = $request->validate([
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'service_rating' => ['nullable', 'integer', 'min:1', 'max:5'],
             'comment' => ['nullable', 'string', 'max:1000'],
+            'service_comment' => ['nullable', 'string', 'max:1000'],
             'photos' => ['nullable', 'array'],
         ]);
 
@@ -48,7 +50,9 @@ class ReviewController extends Controller
             'customer_id' => $user->id,
             'technician_id' => $order->technician_id,
             'rating' => $validated['rating'],
+            'service_rating' => $validated['service_rating'] ?? $validated['rating'],
             'comment' => $validated['comment'] ?? null,
+            'service_comment' => $validated['service_comment'] ?? ($validated['comment'] ?? null),
             'photos' => $validated['photos'] ?? null,
         ]);
 

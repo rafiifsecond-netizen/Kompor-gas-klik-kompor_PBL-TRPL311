@@ -85,7 +85,11 @@ mobile/
 
 4. Jalankan aplikasi Flutter:
    ```bash
-   flutter run
+   flutter run -d chrome
    ```
+
+   Izinkan akses lokasi di Chrome saat diminta agar fitur lokasi terkini dan
+   pengurutan teknisi berdasarkan jarak dapat digunakan. Akses melalui `localhost`
+   mendukung izin lokasi browser.
 
 Login dan registrasi menggunakan akun yang tersimpan di backend Laravel.
