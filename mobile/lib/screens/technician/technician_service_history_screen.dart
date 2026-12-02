@@ -4,7 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../models/order_model.dart';
-import '../../repositories/order_repository.dart';
+import '../../repositories/income_repository.dart';
 import '../../widgets/empty_state_widget.dart';
 
 class TechnicianServiceHistoryScreen extends StatefulWidget {
@@ -17,7 +17,7 @@ class TechnicianServiceHistoryScreen extends StatefulWidget {
 
 class _TechnicianServiceHistoryScreenState
     extends State<TechnicianServiceHistoryScreen> {
-  final _repository = OrderRepository();
+  final _repository = IncomeRepository();
   late Future<List<OrderModel>> _future;
 
   @override
@@ -27,11 +27,7 @@ class _TechnicianServiceHistoryScreenState
   }
 
   Future<List<OrderModel>> _load() async {
-    final rows = await _repository.getOrders();
-    return rows
-        .map(OrderModel.fromJson)
-        .where((order) => order.status == 'completed')
-        .toList();
+    return _repository.getAllCompletedOrders();
   }
 
   @override

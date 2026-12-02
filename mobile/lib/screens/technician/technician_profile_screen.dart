@@ -280,6 +280,10 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
                     title: 'Rating Rata-rata',
                     value: '$rating ⭐',
                     subtitle: 'Dari $reviewCount ulasan',
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.technicianRatingHistory,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -290,6 +294,10 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
                     title: 'Order Selesai',
                     value: '$completedJobs Pesanan',
                     subtitle: 'Tepat waktu',
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.technicianServiceHistory,
+                    ),
                   ),
                 ),
               ],
@@ -869,8 +877,12 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
       required Color iconColor,
       required String title,
       required String value,
-      required String subtitle}) {
-    return Container(
+      required String subtitle,
+      VoidCallback? onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.large,
+      child: Container(
       padding: AppSpacing.allLg,
       decoration: BoxDecoration(
         color: Colors.white,
@@ -905,6 +917,7 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
               style:
                   AppTextStyles.micro.copyWith(color: AppColors.textMuted)),
         ],
+      ),
       ),
     );
   }

@@ -124,6 +124,7 @@ Route::prefix('v1')->group(function () {
         |--------------------------------------------------------------------------
         */
         Route::middleware('role:technician')->group(function () {
+            Route::get('/technician/reviews', [ReviewController::class, 'technicianIndex']);
             Route::patch('/technician/availability', [TechnicianController::class, 'updateAvailability']);
             Route::patch('/technician/location', [TechnicianController::class, 'updateLocation']);
             Route::put('/technician/services', [TechnicianController::class, 'updateServices']);

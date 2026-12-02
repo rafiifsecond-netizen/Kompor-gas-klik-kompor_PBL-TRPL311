@@ -30,6 +30,7 @@ import '../../screens/technician/technician_order_detail_screen.dart';
 import '../../screens/technician/technician_update_status_screen.dart';
 import '../../screens/technician/technician_additional_cost_screen.dart';
 import '../../screens/technician/technician_service_history_screen.dart';
+import '../../screens/technician/technician_rating_history_screen.dart';
 import '../../screens/technician/technician_chat_screen.dart';
 import 'app_routes.dart';
 
@@ -131,8 +132,8 @@ class RouteGenerator {
         } else if (args is int) {
           orderId = args;
         } else if (args is Map) {
-          orderId = int.tryParse(
-              (args['orderId'] ?? args['id'])?.toString() ?? '');
+          orderId =
+              int.tryParse((args['orderId'] ?? args['id'])?.toString() ?? '');
         }
         if (orderId == null || orderId <= 0) {
           return _fadeRoute(
@@ -183,6 +184,9 @@ class RouteGenerator {
 
       case AppRoutes.technicianServiceHistory:
         return _fadeRoute(const TechnicianServiceHistoryScreen(), settings);
+
+      case AppRoutes.technicianRatingHistory:
+        return _fadeRoute(const TechnicianRatingHistoryScreen(), settings);
 
       case AppRoutes.technicianChat:
         final args = settings.arguments;
