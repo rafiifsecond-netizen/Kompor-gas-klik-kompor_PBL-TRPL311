@@ -1,3 +1,5 @@
+import '../core/constants/api_endpoints.dart';
+
 class UserModel {
   final int id;
   final String name;
@@ -25,6 +27,15 @@ class UserModel {
   bool get isTechnician => role == 'technician';
   bool get isAdmin => role == 'admin';
 
+  static String? _resolveStorageUrl(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    if (raw.startsWith('/storage/')) {
+      final relative = raw.substring('/storage/'.length);
+      return '${ApiEndpoints.baseUrl}/media/$relative';
+    }
+    return raw;
+  }
+
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
       id: json['id'] is int
@@ -34,7 +45,7 @@ class UserModel {
       email: json['email'] as String? ?? '',
       phone: json['phone'] as String?,
       role: json['role'] as String? ?? 'customer',
-      avatarUrl: json['avatar_url'] as String?,
+      avatarUrl: _resolveStorageUrl(json['avatar_url'] as String?),
       address: json['address'] as String?,
       isActive: json['is_active'] == true || json['is_active'] == 1,
       technicianProfile: json['technician_profile'] != null &&
@@ -91,6 +102,11 @@ class TechnicianProfileModel {
   final String? specialization;
   final List<String> skills;
   final bool isVerified;
+  final String status;
+  final String? rejectionReason;
+  final String? ktpPhotoUrl;
+  final String? applicationLetterUrl;
+  final String? supportingDocumentUrl;
   final bool isAvailable;
   final double ratingAverage;
   final int totalReviews;
@@ -98,6 +114,8 @@ class TechnicianProfileModel {
   final double? currentLatitude;
   final double? currentLongitude;
   final String? lastLocationUpdatedAt;
+  final String? chatResponseRate;
+  final List<Map<String, dynamic>> offeredServices;
 
   TechnicianProfileModel({
     required this.id,
@@ -106,6 +124,11 @@ class TechnicianProfileModel {
     this.specialization,
     this.skills = const [],
     this.isVerified = false,
+    this.status = 'pending',
+    this.rejectionReason,
+    this.ktpPhotoUrl,
+    this.applicationLetterUrl,
+    this.supportingDocumentUrl,
     this.isAvailable = true,
     this.ratingAverage = 0.0,
     this.totalReviews = 0,
@@ -113,6 +136,8 @@ class TechnicianProfileModel {
     this.currentLatitude,
     this.currentLongitude,
     this.lastLocationUpdatedAt,
+    this.chatResponseRate,
+    this.offeredServices = const [],
   });
 
   /// Reads both the Laravel column names (years_of_experience, rating_avg,
@@ -129,6 +154,12 @@ class TechnicianProfileModel {
           ? (json['skills'] as List).map((e) => e.toString()).toList()
           : const [],
       isVerified: _toBool(json['is_verified']),
+      status: json['status']?.toString() ??
+          (_toBool(json['is_verified']) ? 'approved' : 'pending'),
+      rejectionReason: json['rejection_reason']?.toString(),
+      ktpPhotoUrl: json['ktp_photo_url']?.toString(),
+      applicationLetterUrl: json['application_letter_url']?.toString(),
+      supportingDocumentUrl: (json['supporting_document_url'] ?? json['certificate_url'])?.toString(),
       isAvailable: _toBool(json['is_available']),
       ratingAverage: _toDouble(json['rating_avg'] ?? json['rating_average']) ??
           0.0,
@@ -138,8 +169,25 @@ class TechnicianProfileModel {
       currentLatitude: _toDouble(json['current_latitude']),
       currentLongitude: _toDouble(json['current_longitude']),
       lastLocationUpdatedAt: json['last_location_updated_at']?.toString(),
+      chatResponseRate: json['chat_response_rate']?.toString(),
+      offeredServices: json['services'] is List
+          ? (json['services'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .where((e) => _toBool(e['is_offered']))
+              .toList()
+          : const [],
     );
   }
+
+  List<int> get offeredServiceIds => offeredServices
+      .map((s) => _toInt(s['service_item_id'] ?? s['service_item']?['id']))
+      .where((id) => id > 0)
+      .toList();
+
+  bool get isApproved => status == 'approved' || isVerified;
+  bool get isPending => status == 'pending' && !isVerified;
+  bool get isRejected => status == 'rejected';
 
   Map<String, dynamic> toJson() {
     return {
@@ -149,6 +197,8 @@ class TechnicianProfileModel {
       'specialization': specialization,
       'skills': skills,
       'is_verified': isVerified,
+      'status': status,
+      'rejection_reason': rejectionReason,
       'is_available': isAvailable,
       'rating_avg': ratingAverage,
       'reviews_count': totalReviews,

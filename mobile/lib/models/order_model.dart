@@ -18,6 +18,7 @@ class OrderModel {
   final double? latitude;
   final double? longitude;
   final double subtotal;
+  final double transportFee;
   final double totalAmount;
   final String paymentStatus;
   final String? paymentMethod;
@@ -28,6 +29,8 @@ class OrderModel {
   final List<OrderItemModel> items;
   final List<AdditionalCostModel> additionalCosts;
   final OrderReviewModel? review;
+  final int? technicianNetIncome;
+  final double? commissionPercentage;
 
   OrderModel({
     required this.id,
@@ -43,6 +46,7 @@ class OrderModel {
     this.latitude,
     this.longitude,
     required this.subtotal,
+    this.transportFee = 0,
     required this.totalAmount,
     required this.paymentStatus,
     this.paymentMethod,
@@ -53,6 +57,8 @@ class OrderModel {
     this.items = const [],
     this.additionalCosts = const [],
     this.review,
+    this.technicianNetIncome,
+    this.commissionPercentage,
   });
 
   bool get isPending => status == 'pending';
@@ -100,6 +106,8 @@ class OrderModel {
       subtotal: json['subtotal'] != null
           ? (double.tryParse(json['subtotal'].toString()) ?? 0.0)
           : 0.0,
+      transportFee:
+          double.tryParse(json['transport_fee']?.toString() ?? '') ?? 0.0,
       totalAmount: json['total_amount'] != null
           ? (double.tryParse(json['total_amount'].toString()) ?? 0.0)
           : 0.0,
@@ -131,6 +139,18 @@ class OrderModel {
           ? OrderReviewModel.fromJson(
               Map<String, dynamic>.from(json['review'] as Map))
           : null,
+      technicianNetIncome: json['commission_record'] is Map
+          ? int.tryParse(
+              (json['commission_record']['technician_net_income'] ?? '')
+                  .toString(),
+            )
+          : null,
+      commissionPercentage: json['commission_record'] is Map
+          ? double.tryParse(
+              (json['commission_record']['commission_percentage'] ?? '')
+                  .toString(),
+            )
+          : null,
     );
   }
 
@@ -151,6 +171,7 @@ class OrderModel {
       'booking_time': bookingTime,
       'completed_at': completedAt,
       'subtotal': subtotal,
+      'transport_fee': transportFee,
       'total_amount': totalAmount,
       'payment_status': paymentStatus,
       'payment_method': paymentMethod,
@@ -161,6 +182,7 @@ class OrderModel {
       'items': items.map((i) => i.toJson()).toList(),
       'additional_costs': additionalCosts.map((c) => c.toJson()).toList(),
       'review': review?.toJson(),
+      'commission_percentage': commissionPercentage,
     };
   }
 }

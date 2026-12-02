@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\AdditionalCost;
+use App\Models\CommissionRecord;
 use App\Models\Notification;
 use App\Models\Order;
+use App\Services\Payment\CommissionService;
+use App\Services\Payment\FinancialCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,18 +61,18 @@ class AdditionalCostController extends Controller
             ], 403);
         }
 
-        if (! in_array($order->status, [Order::STATUS_ACCEPTED, Order::STATUS_ON_THE_WAY, Order::STATUS_IN_PROGRESS], true)) {
+        if ($order->status !== Order::STATUS_IN_PROGRESS) {
             return response()->json([
                 'success' => false,
-                'message' => 'Biaya tambahan hanya dapat diajukan saat pesanan sedang berjalan.',
+                'message' => 'Biaya tambahan hanya dapat diajukan saat teknisi sedang mengerjakan servis.',
             ], 422);
         }
 
         $validated = $request->validate([
             'item_name' => ['required', 'string', 'max:150'],
-            'description' => ['nullable', 'string'],
-            'quantity' => ['required', 'integer', 'min:1'],
-            'unit_price' => ['required', 'numeric', 'min:0'],
+            'description' => ['required', 'string', 'max:1000'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:1000'],
+            'unit_price' => ['required', 'integer', 'min:1'],
             'photo_url' => ['nullable', 'string'],
         ]);
 
@@ -142,42 +145,65 @@ class AdditionalCostController extends Controller
         }
 
         return DB::transaction(function () use ($order, $cost, $user, $request) {
-        $cost->update(['status' => AdditionalCost::STATUS_APPROVED]);
+            $cost->update(['status' => AdditionalCost::STATUS_APPROVED]);
 
-        // Recalculate order subtotal and total amount
-        $order->subtotal += $cost->subtotal;
-        $order->total_amount += $cost->subtotal;
-        $order->save();
+            // Recalculate order subtotal, total amount, and commission snapshot
+            $order->subtotal += $cost->subtotal;
+            $calculation = FinancialCalculator::calculate(
+                serviceSubtotal: (int) $order->subtotal,
+                transportFee: (int) $order->transport_fee,
+                discountAmount: (int) ($order->discount ?? 0)
+            );
+            $order->discount = $calculation->discountAmount;
+            $order->total_amount = $calculation->paymentAmount;
+            $order->save();
 
-        if ($order->technician_id) {
-            Notification::send($order->technician_id, [
-                'type' => Notification::TYPE_ORDER_UPDATE,
-                'title' => 'Biaya Tambahan Disetujui',
-                'message' => "Pelanggan menyetujui biaya tambahan: {$cost->item_name} (Rp ".number_format($cost->subtotal, 0, ',', '.').').',
+            $pendingPayment = $order->activePayment()
+                ->where('payment_status', 'pending')
+                ->first();
+            if ($pendingPayment) {
+                $pendingPayment->update(['amount' => $order->total_amount]);
+            }
+
+            $existingCommission = CommissionRecord::where('order_id', $order->id)->first();
+            if ($order->technician_id && (! $existingCommission || $existingCommission->settlement_status !== CommissionRecord::STATUS_SETTLED)) {
+                $activePayment = $order->activePayment()->first();
+                app(CommissionService::class)->createCommissionRecord(
+                    order: $order,
+                    paymentMethod: $activePayment?->payment_method ?? (string) $order->payment_method,
+                    payment: $activePayment,
+                );
+            }
+
+            if ($order->technician_id) {
+                Notification::send($order->technician_id, [
+                    'type' => Notification::TYPE_ORDER_UPDATE,
+                    'title' => 'Biaya Tambahan Disetujui',
+                    'message' => "Pelanggan menyetujui biaya tambahan: {$cost->item_name} (Rp ".number_format($cost->subtotal, 0, ',', '.').').',
+                    'data' => [
+                        'order_id' => $order->id,
+                        'additional_cost_id' => $cost->id,
+                    ],
+                ]);
+            }
+
+            ActivityLog::logEvent(
+                eventName: 'order.additional_cost_approved',
+                description: "Pelanggan menyetujui biaya tambahan: {$cost->item_name} (Rp ".number_format($cost->subtotal, 0, ',', '.').") pada pesanan {$order->order_number}",
+                entity: $cost,
+                newValues: ['status' => AdditionalCost::STATUS_APPROVED],
+                request: $request,
+                actor: $user
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Biaya tambahan disetujui. Total tagihan pesanan telah diperbarui.',
                 'data' => [
-                    'order_id' => $order->id,
-                    'additional_cost_id' => $cost->id,
+                    'additional_cost' => $cost->fresh(),
+                    'order' => $order->fresh(),
                 ],
             ]);
-        }
-
-        ActivityLog::logEvent(
-            eventName: 'order.additional_cost_approved',
-            description: "Pelanggan menyetujui biaya tambahan: {$cost->item_name} (Rp ".number_format($cost->subtotal, 0, ',', '.').") pada pesanan {$order->order_number}",
-            entity: $cost,
-            newValues: ['status' => AdditionalCost::STATUS_APPROVED],
-            request: $request,
-            actor: $user
-        );
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Biaya tambahan disetujui. Total tagihan pesanan telah diperbarui.',
-            'data' => [
-                'additional_cost' => $cost->fresh(),
-                'order' => $order->fresh(),
-            ],
-        ]);
         });
     }
 
@@ -207,34 +233,34 @@ class AdditionalCostController extends Controller
         }
 
         return DB::transaction(function () use ($order, $cost, $user, $request) {
-        $cost->update(['status' => AdditionalCost::STATUS_REJECTED]);
+            $cost->update(['status' => AdditionalCost::STATUS_REJECTED]);
 
-        if ($order->technician_id) {
-            Notification::send($order->technician_id, [
-                'type' => Notification::TYPE_ORDER_UPDATE,
-                'title' => 'Biaya Tambahan Ditolak',
-                'message' => "Pelanggan menolak pengajuan biaya tambahan: {$cost->item_name}.",
-                'data' => [
-                    'order_id' => $order->id,
-                    'additional_cost_id' => $cost->id,
-                ],
+            if ($order->technician_id) {
+                Notification::send($order->technician_id, [
+                    'type' => Notification::TYPE_ORDER_UPDATE,
+                    'title' => 'Biaya Tambahan Ditolak',
+                    'message' => "Pelanggan menolak pengajuan biaya tambahan: {$cost->item_name}.",
+                    'data' => [
+                        'order_id' => $order->id,
+                        'additional_cost_id' => $cost->id,
+                    ],
+                ]);
+            }
+
+            ActivityLog::logEvent(
+                eventName: 'order.additional_cost_rejected',
+                description: "Pelanggan menolak biaya tambahan: {$cost->item_name} pada pesanan {$order->order_number}",
+                entity: $cost,
+                newValues: ['status' => AdditionalCost::STATUS_REJECTED],
+                request: $request,
+                actor: $user
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Biaya tambahan ditolak.',
+                'data' => $cost->fresh(),
             ]);
-        }
-
-        ActivityLog::logEvent(
-            eventName: 'order.additional_cost_rejected',
-            description: "Pelanggan menolak biaya tambahan: {$cost->item_name} pada pesanan {$order->order_number}",
-            entity: $cost,
-            newValues: ['status' => AdditionalCost::STATUS_REJECTED],
-            request: $request,
-            actor: $user
-        );
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Biaya tambahan ditolak.',
-            'data' => $cost->fresh(),
-        ]);
         });
     }
 

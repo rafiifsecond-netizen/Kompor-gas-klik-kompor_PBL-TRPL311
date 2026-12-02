@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/routes/app_routes.dart';
 import '../../core/routes/route_args.dart';
+import '../../core/constants/app_constants.dart';
 import '../../models/service_model.dart';
 import '../../repositories/service_repository.dart';
 
@@ -59,25 +60,54 @@ class CustomerServiceDetailScreen extends StatelessWidget {
           return const Scaffold(
               body: Center(child: CircularProgressIndicator()));
         }
-        final data = snapshot.data ?? {
-          'id': id,
-          'name': 'Service Kompor Gas 2 Tungku',
-          'description': 'Perbaikan dan perawatan kompor gas profesional dan bergaransi.',
-          'base_price': 75000,
-          'estimated_duration_minutes': 45,
-          'rating': 4.9,
-          'review_count': 120,
-        };
+        if (snapshot.hasError || snapshot.data == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Detail Layanan')),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off, size: 48),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Detail layanan gagal dimuat.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: () => Navigator.pushReplacementNamed(
+                        context,
+                        AppRoutes.customerServiceDetail,
+                        arguments: {'id': id},
+                      ),
+                      child: const Text('Coba Lagi'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        final data = snapshot.data!;
         final service = ServiceModel.fromJson(data);
+        final reviewsList = (data['reviews'] is List)
+            ? (data['reviews'] as List)
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+            : <Map<String, dynamic>>[];
         final args = ServiceDetailArgs(
           serviceId: service.id,
           name: service.name,
           description: service.description ?? '',
-          rating: (data['rating'] as num?)?.toDouble() ?? 0,
-          reviewCount: (data['review_count'] as num?)?.toInt() ?? 0,
+          rating: double.tryParse(data['rating']?.toString() ?? '') ?? 0,
+          reviewCount:
+              int.tryParse(data['review_count']?.toString() ?? '') ?? 0,
           estimasi: '${service.estimatedDurationMinutes} menit',
-          hargaMulai: 'Rp ${service.price.toStringAsFixed(0)}',
-          bannerAsset: service.imageUrl,
+          hargaMulai: AppConstants.formatCurrency(service.price),
+          bannerAsset: service.imageUrl ?? service.fallbackBannerAsset,
         );
 
         return Scaffold(
@@ -91,7 +121,10 @@ class CustomerServiceDetailScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const _TopBar(),
-                  _Banner(assetPath: args.bannerAsset),
+                  _Banner(
+                    assetPath: args.bannerAsset,
+                    fallbackAssetPath: service.fallbackBannerAsset,
+                  ),
 
                   // ── Konten ─────────────────────────────────────────
                   Padding(
@@ -173,6 +206,107 @@ class CustomerServiceDetailScreen extends StatelessWidget {
                           label: 'Harga Mulai',
                           value: args.hargaMulai,
                         ),
+
+                        const SizedBox(height: 24),
+                        const Divider(color: Color(0xFFEEEEEE), height: 1),
+                        const SizedBox(height: 20),
+
+                        // Ulasan Layanan
+                        Text(
+                          'Ulasan Layanan',
+                          style: GoogleFonts.inter(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.black,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (reviewsList.isEmpty)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(12),
+                              border:
+                                  Border.all(color: const Color(0xFFE5E7EB)),
+                            ),
+                            child: Text(
+                              'Belum ada ulasan untuk layanan ini.',
+                              style: GoogleFonts.inter(
+                                fontSize: 13,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          )
+                        else
+                          ...reviewsList.map((rev) {
+                            final rRating = int.tryParse(
+                                    rev['rating']?.toString() ?? '') ??
+                                5;
+                            final rName =
+                                rev['customer_name']?.toString() ?? 'Pelanggan';
+                            final rComment =
+                                rev['comment']?.toString().trim() ?? '';
+                            return Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(12),
+                                border:
+                                    Border.all(color: const Color(0xFFE5E7EB)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          rName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.star_rounded,
+                                              size: 16,
+                                              color: Color(0xFFFFA500)),
+                                          const SizedBox(width: 3),
+                                          Text(
+                                            '$rRating.0',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                  if (rComment.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      rComment,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 12.5,
+                                        color: _grey,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            );
+                          }),
 
                         const SizedBox(height: 32),
                       ],
@@ -256,10 +390,18 @@ class _TopBar extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 class _Banner extends StatelessWidget {
   final String? assetPath;
-  const _Banner({required this.assetPath});
+  final String fallbackAssetPath;
+  const _Banner({
+    required this.assetPath,
+    this.fallbackAssetPath = 'assets/images/banner_promo_servis.jpg',
+  });
 
   @override
   Widget build(BuildContext context) {
+    final path = assetPath;
+    final isNetwork = path != null &&
+        (path.startsWith('http://') || path.startsWith('https://'));
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
       child: ClipRRect(
@@ -267,23 +409,16 @@ class _Banner extends StatelessWidget {
         child: SizedBox(
           width: double.infinity,
           height: 200,
-          child: assetPath != null
-              ? Image.asset(assetPath!, fit: BoxFit.cover)
-              : Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF090B27), Color(0xFF1E293B)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.build_circle_rounded,
-                      size: 64,
-                      color: Color(0xFFFF7A00),
-                    ),
-                  ),
+          child: isNetwork
+              ? Image.network(
+                  path,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) =>
+                      Image.asset(fallbackAssetPath, fit: BoxFit.cover),
+                )
+              : Image.asset(
+                  (path != null && path.isNotEmpty) ? path : fallbackAssetPath,
+                  fit: BoxFit.cover,
                 ),
         ),
       ),
