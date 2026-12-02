@@ -25,47 +25,14 @@ class LocationService {
   Future<Position?> currentPosition() async {
     if (!await ensurePermission()) return null;
     try {
-      return await _readPosition();
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
     } catch (_) {
       return null;
     }
-  }
-
-  Future<Position> currentPositionOrThrow() async {
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      throw StateError('Aktifkan layanan lokasi di perangkat atau browser.');
-    }
-
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.deniedForever) {
-      throw StateError(
-        'Izin lokasi ditolak permanen. Izinkan akses lokasi melalui pengaturan browser.',
-      );
-    }
-    if (permission != LocationPermission.always &&
-        permission != LocationPermission.whileInUse) {
-      throw StateError(
-          'Izin lokasi diperlukan untuk mengambil lokasi terkini.');
-    }
-
-    try {
-      return await _readPosition();
-    } on TimeoutException {
-      throw StateError(
-        'Lokasi belum berhasil didapat. Pastikan GPS aktif lalu coba lagi.',
-      );
-    }
-  }
-
-  Future<Position> _readPosition() {
-    return Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-      ),
-    ).timeout(const Duration(seconds: 20));
   }
 
   Future<void> start({void Function(Position position)? onPosition}) async {

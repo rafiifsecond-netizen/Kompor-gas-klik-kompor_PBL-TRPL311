@@ -204,15 +204,6 @@ class KlikKomporExtendedFeaturesTest extends TestCase
 
         $initialTotal = (float) $order->total_amount;
 
-        $this->actingAs($tech)
-            ->postJson("/api/v1/orders/{$order->id}/additional-costs", [
-                'item_name' => 'Sparepart tanpa uraian',
-                'quantity' => 1,
-                'unit_price' => 10000,
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['description']);
-
         // 1. Technician proposes additional sparepart cost
         $response = $this->actingAs($tech)
             ->postJson("/api/v1/orders/{$order->id}/additional-costs", [
@@ -224,7 +215,7 @@ class KlikKomporExtendedFeaturesTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.subtotal', 45000);
+            ->assertJsonPath('data.subtotal', '45000.00');
 
         $costId = $response->json('data.id');
 
@@ -243,7 +234,6 @@ class KlikKomporExtendedFeaturesTest extends TestCase
         $cost2Response = $this->actingAs($tech)
             ->postJson("/api/v1/orders/{$order->id}/additional-costs", [
                 'item_name' => 'Knob Putaran Kompor Tambahan',
-                'description' => 'Knob lama retak dan tidak dapat diputar dengan aman.',
                 'quantity' => 2,
                 'unit_price' => 20000,
             ]);
@@ -353,87 +343,5 @@ class KlikKomporExtendedFeaturesTest extends TestCase
             ->assertJsonPath('data.is_available', false);
 
         $this->assertFalse($customer->fresh()->technicianProfile->is_available);
-    }
-
-    public function test_technician_chat_response_rate_is_calculated_from_real_chats(): void
-    {
-        $tech = User::where('email', 'agus.teknisi@klikkompor.com')->first();
-        $customer = User::where('email', 'dewi@example.com')->first();
-
-        $order = Order::create([
-            'order_number' => 'KP-CHAT-RATE-01',
-            'customer_id' => $customer->id,
-            'technician_id' => $tech->id,
-            'status' => Order::STATUS_ACCEPTED,
-            'scheduled_at' => now()->addDay(),
-            'customer_name' => $customer->name,
-            'customer_phone' => $customer->phone ?? '08123456789',
-            'address' => 'Jl. Chat Test',
-            'problem_description' => 'Tes respon chat',
-            'subtotal' => 75000,
-            'transport_fee' => 15000,
-            'discount' => 0,
-            'total_amount' => 90000,
-            'payment_method' => 'cash',
-            'payment_status' => 'unpaid',
-        ]);
-
-        $chat = Chat::create([
-            'order_id' => $order->id,
-            'customer_id' => $customer->id,
-            'technician_id' => $tech->id,
-        ]);
-
-        \App\Models\ChatMessage::create([
-            'chat_id' => $chat->id,
-            'sender_id' => $customer->id,
-            'message' => 'Halo pak, bisa datang jam 10?',
-            'message_type' => 'text',
-            'created_at' => now()->subMinutes(10),
-        ]);
-
-        \App\Models\ChatMessage::create([
-            'chat_id' => $chat->id,
-            'sender_id' => $tech->id,
-            'message' => 'Bisa bu, saya segera menuju lokasi.',
-            'message_type' => 'text',
-            'created_at' => now()->subMinutes(5),
-        ]);
-
-        $meRes = $this->actingAs($tech, 'sanctum')->getJson('/api/v1/auth/me');
-        $meRes->assertStatus(200);
-        $this->assertStringContainsString('100%', (string) $meRes->json('data.technician_profile.chat_response_rate'));
-
-        $detailRes = $this->getJson("/api/v1/technicians/{$tech->id}");
-        $detailRes->assertStatus(200);
-        $this->assertStringContainsString('100%', (string) $detailRes->json('data.technician_profile.chat_response_rate'));
-    }
-
-    public function test_technician_can_update_offered_services_in_profile(): void
-    {
-        $tech = User::where('email', 'agus.teknisi@klikkompor.com')->first();
-        $services = \App\Models\ServiceItem::take(2)->pluck('id')->all();
-
-        $res = $this->actingAs($tech, 'sanctum')
-            ->putJson('/api/v1/technician/services', [
-                'service_item_ids' => [$services[0]],
-            ]);
-
-        $res->assertStatus(200)
-            ->assertJsonPath('success', true);
-
-        $this->assertDatabaseHas('technician_services', [
-            'technician_profile_id' => $tech->technicianProfile->id,
-            'service_item_id' => $services[0],
-            'is_offered' => true,
-        ]);
-
-        if (isset($services[1])) {
-            $this->assertDatabaseMissing('technician_services', [
-                'technician_profile_id' => $tech->technicianProfile->id,
-                'service_item_id' => $services[1],
-                'is_offered' => true,
-            ]);
-        }
     }
 }

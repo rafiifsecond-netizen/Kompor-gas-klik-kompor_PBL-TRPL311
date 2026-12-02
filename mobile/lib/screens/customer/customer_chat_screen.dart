@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../../core/constants/api_endpoints.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/routes/app_routes.dart';
 import '../../models/order_model.dart';
@@ -156,15 +155,12 @@ class _CustomerChatScreenState extends State<CustomerChatScreen> {
                             lastMessage: 'Obrolan pesanan ${order.orderNumber}',
                             time: order.bookingDate,
                             status: statusLabel,
-                            avatarUrl: order.technician?.avatarUrl,
                             onTap: () => Navigator.pushNamed(
                               context,
                               AppRoutes.customerChatDetail,
                               arguments: {
                                 'orderId': order.id,
-                                'technicianName': techName,
-                                'technicianAvatarUrl':
-                                    order.technician?.avatarUrl,
+                                'technicianName': techName
                               },
                             ),
                           );
@@ -193,23 +189,7 @@ class _ChatDetailScreenState extends State<CustomerChatDetailScreen> {
   List<Map<String, dynamic>> _messages = [];
   int _orderId = 0;
   String _technicianName = 'Teknisi KlikKompor';
-  String? _technicianAvatarUrl;
   bool _initialized = false;
-
-  String? _resolveAvatarUrl(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return null;
-    final trimmed = raw.trim();
-    if (trimmed.startsWith('/storage/')) {
-      return '${ApiEndpoints.baseUrl}/media/${trimmed.substring('/storage/'.length)}';
-    }
-    if (trimmed.contains('/storage/')) {
-      return '${ApiEndpoints.baseUrl}/media/${trimmed.split('/storage/').last}';
-    }
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return trimmed;
-    }
-    return '${ApiEndpoints.baseUrl}/media/$trimmed';
-  }
 
   @override
   void didChangeDependencies() {
@@ -226,10 +206,6 @@ class _ChatDetailScreenState extends State<CustomerChatDetailScreen> {
     if (args?['technicianName'] is String) {
       _technicianName = args!['technicianName'] as String;
     }
-    if (args?['technicianAvatarUrl'] is String) {
-      _technicianAvatarUrl =
-          _resolveAvatarUrl(args!['technicianAvatarUrl'] as String);
-    }
     _fetchRealMessages();
   }
 
@@ -238,18 +214,11 @@ class _ChatDetailScreenState extends State<CustomerChatDetailScreen> {
       final res = await _chatRepository.getOrderChat(_orderId);
       if (res is Map && res['success'] == true) {
         final data = res['data'];
-        final tech = data is Map ? data['technician'] : null;
-        final techAvatar = tech is Map
-            ? _resolveAvatarUrl(tech['avatar_url']?.toString())
-            : null;
         final list = (data is Map && data['messages'] is List)
             ? data['messages'] as List
             : (data is List ? data : []);
 
         setState(() {
-          if (techAvatar != null) {
-            _technicianAvatarUrl = techAvatar;
-          }
           _messages = list.map((m) {
             final map = Map<String, dynamic>.from(m as Map);
             return {
@@ -314,22 +283,8 @@ class _ChatDetailScreenState extends State<CustomerChatDetailScreen> {
               height: 36,
               decoration: const BoxDecoration(
                   shape: BoxShape.circle, color: Color(0xFFFFEFE2)),
-              child: (_technicianAvatarUrl != null &&
-                      _technicianAvatarUrl!.isNotEmpty)
-                  ? ClipOval(
-                      child: Image.network(
-                        _technicianAvatarUrl!,
-                        width: 36,
-                        height: 36,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(
-                            Icons.person_rounded,
-                            size: 22,
-                            color: AppColors.primary),
-                      ),
-                    )
-                  : const Icon(Icons.person_rounded,
-                      size: 22, color: AppColors.primary),
+              child: const Icon(Icons.person_rounded,
+                  size: 22, color: AppColors.primary),
             ),
             const SizedBox(width: 10),
             Column(

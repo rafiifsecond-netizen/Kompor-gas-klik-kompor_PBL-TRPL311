@@ -8,11 +8,4 @@ class IncomeRepository {
     return _api.get(ApiEndpoints.orders,
         queryParameters: {'status': 'completed', 'page': page});
   }
-
-  Future<dynamic> getWalletTransactions({int page = 1}) async {
-    return _api.get(
-      ApiEndpoints.technicianWalletTransactions,
-      queryParameters: {'page': page},
-    );
-  }
 }

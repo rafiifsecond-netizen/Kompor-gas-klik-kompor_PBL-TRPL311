@@ -7,8 +7,7 @@ import '../../core/constants/app_spacing.dart';
 import '../../core/routes/app_routes.dart';
 import '../../core/routes/route_args.dart';
 import '../../core/theme/app_text_styles.dart';
-import '../../repositories/order_repository.dart';
-import '../../core/constants/app_constants.dart';
+import '../../repositories/service_repository.dart';
 
 class CustomerBookingSummaryScreen extends StatefulWidget {
   const CustomerBookingSummaryScreen({super.key});
@@ -26,9 +25,8 @@ class _CustomerBookingSummaryScreenState
   String? _selectedDamageType;
   Map<String, dynamic> _bookingArgs = {};
   bool _argsInitialized = false;
-  final _orderRepository = OrderRepository();
-  Map<String, dynamic>? _travelEstimate;
-  bool _loadingEstimate = false;
+  final _serviceRepository = ServiceRepository();
+  List<String> _damageTypes = [];
   final TextEditingController _notesController = TextEditingController();
 
   @override
@@ -37,8 +35,8 @@ class _CustomerBookingSummaryScreenState
     final now = DateTime.now();
     _selectedDateValue = now;
     _selectedDate =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    _selectedTime = '';
+        '${_getDayName(now.weekday)}, ${now.day} ${_getMonthName(now.month)} ${now.year}';
+    _selectedTime = _availableTimes(now).first;
   }
 
   @override
@@ -53,23 +51,7 @@ class _CustomerBookingSummaryScreenState
     if (!_argsInitialized && raw != null) {
       _bookingArgs = Map<String, dynamic>.from(raw);
       _argsInitialized = true;
-      final passedDamageType = _bookingArgs['damageType']?.toString().trim();
-      final selectedDamageType = passedDamageType?.isNotEmpty == true
-          ? passedDamageType
-          : _bookingArgs['name']?.toString();
-      _selectedDamageType = selectedDamageType;
-      if (selectedDamageType != null && selectedDamageType.isNotEmpty) {
-        _bookingArgs['damageType'] = selectedDamageType;
-      }
-      final date = _bookingArgs['bookingDate']?.toString();
-      final time = _bookingArgs['bookingTime']?.toString();
-      if (date != null) _selectedDate = date;
-      if (time != null) _selectedTime = time;
-      if (date != null) {
-        final parsed = DateTime.tryParse(date);
-        if (parsed != null) _selectedDateValue = parsed;
-      }
-      _loadTravelEstimate();
+      _loadDamageTypes();
     }
 
     final serviceName = _bookingArgs['name'] as String? ?? 'Layanan dipilih';
@@ -84,15 +66,16 @@ class _CustomerBookingSummaryScreenState
         serviceName: serviceName,
         selectedDate: _selectedDate,
         selectedTime: _selectedTime,
+        damageTypes: _damageTypes,
         selectedDamageType: _selectedDamageType,
         price: _bookingArgs['price']?.toString(),
         notesController: _notesController,
         onAddressTap: () => _selectAddress(context),
-        onDateTap: () => _pickDate(context),
-        onTimeTap: () => _pickTime(context),
+        onDateTap: _pickDate,
+        onTimeTap: _pickTime,
+        onDamageTypeChanged: (value) =>
+            setState(() => _selectedDamageType = value),
         onContinue: () => _continueToPayment(context, serviceName),
-        travelEstimate: _travelEstimate,
-        loadingEstimate: _loadingEstimate,
       ),
     );
   }
@@ -109,189 +92,9 @@ class _CustomerBookingSummaryScreenState
             'address': selected['address']?.toString() ?? '',
             'latitude': selected['latitude'],
             'longitude': selected['longitude'],
-            'technician_id': null,
           });
-      _loadTravelEstimate();
     } else if (selected is String && mounted) {
       setState(() => _bookingArgs = {..._bookingArgs, 'address': selected});
-    }
-  }
-
-  Future<void> _loadTravelEstimate() async {
-    final lat = double.tryParse(_bookingArgs['latitude']?.toString() ?? '');
-    final lng = double.tryParse(_bookingArgs['longitude']?.toString() ?? '');
-    final techId =
-        int.tryParse(_bookingArgs['technician_id']?.toString() ?? '');
-    if (!mounted) return;
-    setState(() {
-      _loadingEstimate = lat != null && lng != null;
-      if (lat == null || lng == null) _travelEstimate = null;
-    });
-    if (lat == null || lng == null) return;
-    try {
-      final response = await _orderRepository.getTravelEstimate(
-        latitude: lat,
-        longitude: lng,
-        technicianId: techId,
-      );
-      if (!mounted) return;
-      if (response is Map && response['data'] is Map) {
-        setState(() {
-          _travelEstimate = Map<String, dynamic>.from(
-            response['data'] as Map,
-          );
-          _loadingEstimate = false;
-        });
-      } else {
-        setState(() => _loadingEstimate = false);
-      }
-    } catch (_) {
-      if (mounted) setState(() => _loadingEstimate = false);
-    }
-  }
-
-  Future<void> _pickDate(BuildContext context) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDateValue,
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 30)),
-    );
-    if (picked != null && mounted) {
-      setState(() {
-        _selectedDateValue = picked;
-        _selectedDate =
-            '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
-        _bookingArgs['bookingDate'] = _selectedDate;
-        _selectedTime = '';
-        _bookingArgs.remove('bookingTime');
-      });
-    }
-  }
-
-  Future<void> _pickTime(BuildContext context) async {
-    final now = DateTime.now();
-    final startHour = _selectedDateValue.year == now.year &&
-            _selectedDateValue.month == now.month &&
-            _selectedDateValue.day == now.day
-        ? now.hour + (now.minute >= 30 ? 1 : 0)
-        : 8;
-    final slots = <String>[];
-    for (var hour = startHour < 8 ? 8 : startHour; hour <= 20; hour++) {
-      final firstMinute = _selectedDateValue.year == now.year &&
-              _selectedDateValue.month == now.month &&
-              _selectedDateValue.day == now.day &&
-              hour == now.hour + (now.minute >= 30 ? 1 : 0)
-          ? (now.minute < 30 ? 30 : 0)
-          : 0;
-      for (var minute = firstMinute; minute < 60; minute += 30) {
-        final slot = DateTime(
-          _selectedDateValue.year,
-          _selectedDateValue.month,
-          _selectedDateValue.day,
-          hour,
-          minute,
-        );
-        if (slot.isAfter(now) && slots.length < 24) {
-          slots.add(
-            '${slot.hour.toString().padLeft(2, '0')}:${slot.minute.toString().padLeft(2, '0')}',
-          );
-        }
-      }
-    }
-    if (slots.isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content:
-                  Text('Tidak ada slot waktu tersedia untuk tanggal ini.')),
-        );
-      }
-      return;
-    }
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => Container(
-        constraints: const BoxConstraints(maxHeight: 420),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Pilih Waktu',
-              style:
-                  GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: GridView.builder(
-                shrinkWrap: true,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                  childAspectRatio: 2,
-                ),
-                itemCount: slots.length,
-                itemBuilder: (_, index) {
-                  final slot = slots[index];
-                  final isSelected = _selectedTime == slot;
-                  return InkWell(
-                    onTap: () => Navigator.pop(sheetContext, slot),
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color:
-                            isSelected ? AppColors.primaryLight : Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected
-                              ? AppColors.primary
-                              : AppColors.cardBorder,
-                        ),
-                      ),
-                      child: Text(
-                        slot,
-                        style: GoogleFonts.inter(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.black,
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (selected != null && mounted) {
-      setState(() {
-        _selectedTime = selected;
-        _bookingArgs['bookingTime'] = selected;
-        _bookingArgs['bookingDate'] = _selectedDate;
-      });
     }
   }
 
@@ -321,40 +124,12 @@ class _CustomerBookingSummaryScreenState
       return;
     }
 
-    if (_bookingArgs['address'] == null ||
-        _bookingArgs['address'].toString().trim().isEmpty ||
-        _bookingArgs['latitude'] == null ||
-        _bookingArgs['longitude'] == null) {
-      _selectAddress(context);
-      return;
-    }
-
-    if (_bookingArgs['bookingDate'] == null ||
-        _bookingArgs['bookingTime'] == null) {
-      Navigator.pushNamed(
-        context,
-        AppRoutes.customerSelectSchedule,
-        arguments: _bookingArgsWithTravelEstimate(),
-      );
-      return;
-    }
-
-    if (_bookingArgs['technician_id'] == null) {
-      Navigator.pushNamed(
-        context,
-        AppRoutes.customerSelectTechnician,
-        arguments: _bookingArgsWithTravelEstimate(),
-      );
-      return;
-    }
-
     Navigator.pushNamed(
       context,
       AppRoutes.customerPayment,
       arguments: {
         'service_id': _bookingArgs['service_id'],
         'service_name': serviceName,
-        'technician_id': _bookingArgs['technician_id'],
         'address': _bookingArgs['address'] ?? '',
         'latitude': _bookingArgs['latitude'],
         'longitude': _bookingArgs['longitude'],
@@ -364,34 +139,93 @@ class _CustomerBookingSummaryScreenState
         'damageType': _selectedDamageType!,
         'notes': _notesController.text,
         'priceRange': _bookingArgs['price'] ?? '',
-        'transport_fee': _travelEstimate?['fee'] ?? 0,
-        'travel_distance_km': _travelEstimate?['distance_km'],
-        'travel_duration_minutes': _travelEstimate?['duration_minutes'],
       },
     );
   }
 
-  Map<String, dynamic> _bookingArgsWithTravelEstimate() => {
-        ..._bookingArgs,
-        'transport_fee':
-            _travelEstimate?['fee'] ?? _bookingArgs['transport_fee'] ?? 0,
-        'travel_distance_km': _travelEstimate?['distance_km'] ??
-            _bookingArgs['travel_distance_km'],
-        'travel_duration_minutes': _travelEstimate?['duration_minutes'] ??
-            _bookingArgs['travel_duration_minutes'],
-      };
+  Future<void> _loadDamageTypes() async {
+    final types = await _serviceRepository
+        .getDamageTypes(_bookingArgs['name']?.toString() ?? '');
+    if (mounted) setState(() => _damageTypes = types);
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now().add(const Duration(days: 1)),
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 30)),
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedDateValue = picked;
+        _selectedDate =
+            '${_getDayName(picked.weekday)}, ${picked.day} ${_getMonthName(picked.month)} ${picked.year}';
+      });
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final now = DateTime.now();
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => _TimePickerSheet(
+        times: _availableTimes(now),
+        onSelected: (time) => Navigator.pop(ctx, time),
+      ),
+    );
+    if (selected != null) setState(() => _selectedTime = selected);
+  }
 
   String _scheduledAt() {
-    final parts = _selectedTime.split(':');
-    final hour = parts.isEmpty ? 8 : int.tryParse(parts[0]) ?? 8;
-    final minute = parts.length < 2 ? 0 : int.tryParse(parts[1]) ?? 0;
-    return DateTime(
-      _selectedDateValue.year,
-      _selectedDateValue.month,
-      _selectedDateValue.day,
-      hour,
-      minute,
-    ).toIso8601String();
+    final now = DateTime.now();
+    final hour = _selectedDateValue.year == now.year &&
+            _selectedDateValue.month == now.month &&
+            _selectedDateValue.day == now.day
+        ? now.hour + 1
+        : 8;
+    return DateTime(_selectedDateValue.year, _selectedDateValue.month,
+            _selectedDateValue.day, hour)
+        .toIso8601String();
+  }
+
+  List<String> _availableTimes(DateTime date) {
+    final now = DateTime.now();
+    final start =
+        date.year == now.year && date.month == now.month && date.day == now.day
+            ? (now.hour + 1).clamp(8, 20)
+            : 8;
+    return [
+      for (var hour = start; hour <= 20; hour++)
+        '${hour.toString().padLeft(2, '0')}:00 - ${(hour + 1).toString().padLeft(2, '0')}:00'
+    ];
+  }
+
+  String _getDayName(int day) {
+    const names = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+    return day >= 1 && day <= names.length ? names[day - 1] : '';
+  }
+
+  String _getMonthName(int month) {
+    const names = [
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
+    ];
+    return month >= 1 && month <= names.length ? names[month - 1] : '';
   }
 }
 
@@ -437,30 +271,30 @@ class _BookingForm extends StatelessWidget {
   final String serviceName;
   final String selectedDate;
   final String selectedTime;
+  final List<String> damageTypes;
   final String? selectedDamageType;
   final String? price;
   final TextEditingController notesController;
   final VoidCallback onAddressTap;
   final VoidCallback onDateTap;
   final VoidCallback onTimeTap;
+  final ValueChanged<String?> onDamageTypeChanged;
   final VoidCallback onContinue;
-  final Map<String, dynamic>? travelEstimate;
-  final bool loadingEstimate;
 
   const _BookingForm({
     required this.address,
     required this.serviceName,
     required this.selectedDate,
     required this.selectedTime,
+    required this.damageTypes,
     required this.selectedDamageType,
     required this.price,
     required this.notesController,
     required this.onAddressTap,
     required this.onDateTap,
     required this.onTimeTap,
+    required this.onDamageTypeChanged,
     required this.onContinue,
-    required this.travelEstimate,
-    required this.loadingEstimate,
   });
 
   @override
@@ -491,7 +325,9 @@ class _BookingForm extends StatelessWidget {
           const _BookingSectionTitle('Jenis Kerusakan'),
           const SizedBox(height: 12),
           _DamageTypeField(
+            damageTypes: damageTypes,
             selectedDamageType: selectedDamageType,
+            onChanged: onDamageTypeChanged,
           ),
           const SizedBox(height: 24),
           const _BookingSectionTitle('Catatan (opsional)'),
@@ -501,8 +337,6 @@ class _BookingForm extends StatelessWidget {
           _PriceAndAction(
             price: price,
             onContinue: onContinue,
-            travelEstimate: travelEstimate,
-            loadingEstimate: loadingEstimate,
           ),
           const SizedBox(height: 20),
         ],
@@ -669,9 +503,7 @@ class _ScheduleRow extends StatelessWidget {
                     style: GoogleFonts.inter(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: value.trim().isEmpty
-                            ? AppColors.textHint
-                            : Colors.black)),
+                        color: AppColors.textHint)),
               ),
               const Icon(Icons.arrow_forward_ios_rounded,
                   size: 16, color: Colors.black),
@@ -682,10 +514,14 @@ class _ScheduleRow extends StatelessWidget {
 }
 
 class _DamageTypeField extends StatelessWidget {
+  final List<String> damageTypes;
   final String? selectedDamageType;
+  final ValueChanged<String?> onChanged;
 
   const _DamageTypeField({
+    required this.damageTypes,
     required this.selectedDamageType,
+    required this.onChanged,
   });
 
   @override
@@ -696,19 +532,28 @@ class _DamageTypeField extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: AppColors.paleBorder, width: 1.2),
         ),
-        child: SizedBox(
-          width: double.infinity,
-          child: Text(
-            selectedDamageType?.isNotEmpty == true
-                ? selectedDamageType!
-                : 'Jenis kerusakan tidak tersedia',
-            style: GoogleFonts.inter(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: selectedDamageType?.isNotEmpty == true
-                  ? Colors.black
-                  : AppColors.textHint,
-            ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            value: selectedDamageType,
+            hint: Text('Pilih jenis kerusakan',
+                style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textHint)),
+            icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                size: 28, color: Colors.black),
+            isExpanded: true,
+            items: damageTypes
+                .map((type) => DropdownMenuItem<String>(
+                      value: type,
+                      child: Text(type,
+                          style: GoogleFonts.inter(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.black)),
+                    ))
+                .toList(),
+            onChanged: onChanged,
           ),
         ),
       );
@@ -746,15 +591,8 @@ class _NotesField extends StatelessWidget {
 class _PriceAndAction extends StatelessWidget {
   final String? price;
   final VoidCallback onContinue;
-  final Map<String, dynamic>? travelEstimate;
-  final bool loadingEstimate;
 
-  const _PriceAndAction({
-    required this.price,
-    required this.onContinue,
-    required this.travelEstimate,
-    required this.loadingEstimate,
-  });
+  const _PriceAndAction({required this.price, required this.onContinue});
 
   @override
   Widget build(BuildContext context) => Column(
@@ -771,35 +609,6 @@ class _PriceAndAction extends StatelessWidget {
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
                   color: Colors.black)),
-          if (loadingEstimate)
-            const Padding(
-              padding: EdgeInsets.only(top: 10),
-              child: LinearProgressIndicator(),
-            )
-          else if (travelEstimate != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              'Jarak: ${travelEstimate!['distance_km']?.toString() ?? '-'} km',
-              style: GoogleFonts.inter(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black87),
-            ),
-            Text(
-              'Estimasi tiba: ${travelEstimate!['duration_minutes']?.toString() ?? '-'} menit',
-              style: GoogleFonts.inter(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black87),
-            ),
-            Text(
-              'Biaya perjalanan: ${AppConstants.formatCurrency(travelEstimate!['fee'] ?? 0)}',
-              style: GoogleFonts.inter(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.black),
-            ),
-          ],
           const SizedBox(height: 36),
           SizedBox(
             width: double.infinity,
@@ -821,5 +630,44 @@ class _PriceAndAction extends StatelessWidget {
             ),
           ),
         ],
+      );
+}
+
+class _TimePickerSheet extends StatelessWidget {
+  final List<String> times;
+  final ValueChanged<String> onSelected;
+
+  const _TimePickerSheet({required this.times, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(20),
+        child: SafeArea(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 520),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Pilih Waktu Kedatangan',
+                    style: GoogleFonts.inter(
+                        fontSize: 16, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: ListView(
+                    children: times
+                        .map((time) => ListTile(
+                              title: Text(time,
+                                  style: GoogleFonts.inter(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600)),
+                              onTap: () => onSelected(time),
+                            ))
+                        .toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
 }

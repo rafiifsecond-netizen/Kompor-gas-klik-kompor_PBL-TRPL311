@@ -48,18 +48,14 @@ class _TechnicianPerformanceScreenState
     final int reviewCount = profile?.totalReviews ?? 0;
     final bool isVerified = profile?.isVerified ?? false;
 
-    final canPop = Navigator.canPop(context);
-
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        leading: canPop
-            ? IconButton(
-                tooltip: 'Kembali',
-                icon: const Icon(Icons.arrow_back_rounded, color: Colors.black),
-                onPressed: () => Navigator.of(context).maybePop(),
-              )
-            : null,
+        leading: IconButton(
+          tooltip: 'Kembali',
+          icon: const Icon(Icons.arrow_back_rounded, color: Colors.black),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
         title: Text('Performa Kerja',
             style: GoogleFonts.inter(
                 fontSize: 18,
@@ -67,7 +63,7 @@ class _TechnicianPerformanceScreenState
                 color: Colors.black)),
         backgroundColor: Colors.white,
         elevation: 0.5,
-        automaticallyImplyLeading: canPop,
+        automaticallyImplyLeading: false,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -90,44 +86,17 @@ class _TechnicianPerformanceScreenState
                     height: 64,
                     decoration: const BoxDecoration(
                         shape: BoxShape.circle, color: Colors.white),
-                    child: (user?.avatarUrl != null &&
-                            user!.avatarUrl!.isNotEmpty)
-                        ? ClipOval(
-                            child: Image.network(
-                              user.avatarUrl!,
-                              width: 64,
-                              height: 64,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Center(
-                                child: Text(
-                                  user.name.isNotEmpty
-                                      ? user.name
-                                          .substring(
-                                              0, user.name.length >= 2 ? 2 : 1)
-                                          .toUpperCase()
-                                      : 'TK',
-                                  style: GoogleFonts.inter(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.primary),
-                                ),
-                              ),
-                            ),
-                          )
-                        : Center(
-                            child: Text(
-                              user?.name != null && user!.name.isNotEmpty
-                                  ? user.name
-                                      .substring(
-                                          0, user.name.length >= 2 ? 2 : 1)
-                                      .toUpperCase()
-                                  : 'TK',
-                              style: GoogleFonts.inter(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primary),
-                            ),
-                          ),
+                    child: Center(
+                      child: Text(
+                        user?.name != null && user!.name.isNotEmpty
+                            ? user.name.substring(0, 2).toUpperCase()
+                            : 'TK',
+                        style: GoogleFonts.inter(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(

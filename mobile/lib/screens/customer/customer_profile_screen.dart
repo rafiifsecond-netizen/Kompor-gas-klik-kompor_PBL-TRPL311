@@ -1,17 +1,13 @@
 // ignore_for_file: prefer_const_constructors
 
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_radius.dart';
 import '../../core/routes/app_routes.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/user_model.dart';
-import '../../repositories/notification_repository.dart';
 import '../../repositories/profile_repository.dart';
 import '../../core/utils/validators.dart';
 import '../../core/utils/app_feedback.dart';
@@ -25,10 +21,8 @@ class CustomerProfileScreen extends StatefulWidget {
 
 class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   final _profileRepository = ProfileRepository();
-  final _imagePicker = ImagePicker();
   late UserModel _profileUser;
   late Map<String, dynamic> _profileStatistics;
-  bool _isUploadingAvatar = false;
 
   @override
   void initState() {
@@ -41,7 +35,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
       'reviews': 2,
     };
     _loadProfile();
-    NotificationRepository().getUnreadCount();
   }
 
   Future<void> _loadProfile() async {
@@ -130,19 +123,11 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
           const SizedBox(height: 12),
           _buildMenuSection('Lainnya', [
-            ValueListenableBuilder<int>(
-              valueListenable: NotificationRepository.unreadCountNotifier,
-              builder: (context, unreadCount, _) => _buildMenuItem(
+            _buildMenuItem(
                 Icons.notifications_outlined,
                 'Notifikasi',
-                () async {
-                  await Navigator.pushNamed(
-                      context, AppRoutes.customerNotification);
-                  NotificationRepository().getUnreadCount();
-                },
-                badgeCount: unreadCount,
-              ),
-            ),
+                () => Navigator.pushNamed(
+                    context, AppRoutes.customerNotification)),
             _buildMenuItem(
                 Icons.help_outline_rounded,
                 'Pusat Bantuan',
@@ -204,7 +189,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     required String phone,
     required String address,
     required UserModel currentUser,
-    XFile? avatar,
   }) async {
     try {
       final updated = await _profileRepository.updateProfile(
@@ -212,40 +196,11 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         name: name,
         phone: phone,
         address: address,
-        avatar: avatar,
       );
-      if (mounted) {
-        setState(() => _profileUser = updated);
-        context.read<AuthProvider>().setUser(updated);
-      }
+      if (mounted) setState(() => _profileUser = updated);
       return true;
     } catch (_) {
       return false;
-    }
-  }
-
-  Future<void> _pickAndUploadAvatar() async {
-    if (_isUploadingAvatar) return;
-    final picked = await _imagePicker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1024,
-      imageQuality: 85,
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _isUploadingAvatar = true);
-    final ok = await _saveProfile(
-      name: _profileUser.name,
-      phone: _profileUser.phone ?? '',
-      address: _profileUser.address ?? '',
-      currentUser: _profileUser,
-      avatar: picked,
-    );
-    if (!mounted) return;
-    setState(() => _isUploadingAvatar = false);
-    if (ok) {
-      AppFeedback.success(context, 'Foto profil berhasil diperbarui.');
-    } else {
-      AppFeedback.error(context, 'Gagal memperbarui foto profil.');
     }
   }
 
@@ -255,8 +210,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     final phoneCtrl = TextEditingController(text: currentPhone);
     final addressCtrl = TextEditingController(text: currentAddress);
     final formKey = GlobalKey<FormState>();
-    XFile? selectedAvatar;
-    Uint8List? selectedAvatarBytes;
 
     showModalBottomSheet(
       context: context,
@@ -292,72 +245,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                       ],
                     ),
                     const Divider(),
-                    const SizedBox(height: 8),
-                    Center(
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 76,
-                            height: 76,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: const Color(0xFFFFEFE2),
-                              border: Border.all(
-                                color: AppColors.primary.withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: ClipOval(
-                              child: selectedAvatarBytes != null
-                                  ? Image.memory(
-                                      selectedAvatarBytes!,
-                                      width: 76,
-                                      height: 76,
-                                      fit: BoxFit.cover,
-                                    )
-                                  : (currentUser.avatarUrl != null &&
-                                          currentUser.avatarUrl!.isNotEmpty)
-                                      ? Image.network(
-                                          currentUser.avatarUrl!,
-                                          width: 76,
-                                          height: 76,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) =>
-                                              const Icon(Icons.person_rounded,
-                                                  size: 40,
-                                                  color: AppColors.primary),
-                                        )
-                                      : const Icon(Icons.person_rounded,
-                                          size: 40, color: AppColors.primary),
-                            ),
-                          ),
-                          TextButton.icon(
-                            onPressed: isLoading
-                                ? null
-                                : () async {
-                                    final picked =
-                                        await _imagePicker.pickImage(
-                                      source: ImageSource.gallery,
-                                      maxWidth: 1024,
-                                      imageQuality: 85,
-                                    );
-                                    if (picked == null) return;
-                                    final bytes = await picked.readAsBytes();
-                                    setStateModal(() {
-                                      selectedAvatar = picked;
-                                      selectedAvatarBytes = bytes;
-                                    });
-                                  },
-                            icon: const Icon(Icons.photo_camera_outlined,
-                                size: 17),
-                            label: Text(
-                              selectedAvatar == null
-                                  ? 'Pilih Foto Profil'
-                                  : 'Ganti Foto Terpilih',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                     const SizedBox(height: 8),
                     TextFormField(
                       controller: nameCtrl,
@@ -409,7 +296,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                                   phone: phoneCtrl.text.trim(),
                                   address: addressCtrl.text.trim(),
                                   currentUser: currentUser,
-                                  avatar: selectedAvatar,
                                 );
                                 setStateModal(() => isLoading = false);
                                 if (ctx.mounted) {
@@ -635,109 +521,39 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   }
 
   Widget _buildHeader(String name, String email) {
-    final avatarUrl = _profileUser.avatarUrl;
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.all(20),
       child: Row(children: [
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: 68,
-              height: 68,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFFFFEFE2),
-                border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.25)),
-              ),
-              child: ClipOval(
-                child: (avatarUrl != null && avatarUrl.isNotEmpty)
-                    ? Image.network(
-                        avatarUrl,
-                        width: 68,
-                        height: 68,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(
-                            Icons.person_rounded,
-                            size: 38,
-                            color: AppColors.primary),
-                      )
-                    : const Icon(Icons.person_rounded,
-                        size: 38, color: AppColors.primary),
-              ),
-            ),
-            if (_isUploadingAvatar)
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.black.withValues(alpha: 0.45),
-                  ),
-                  child: const Center(
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        color: Colors.white,
-                        strokeWidth: 2,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            Positioned(
-              right: -2,
-              bottom: -2,
-              child: Material(
-                color: AppColors.primary,
-                shape: const CircleBorder(),
-                elevation: 1,
-                child: InkWell(
-                  onTap: _isUploadingAvatar ? null : _pickAndUploadAvatar,
-                  customBorder: const CircleBorder(),
-                  child: const Padding(
-                    padding: EdgeInsets.all(6),
-                    child: Icon(
-                      Icons.camera_alt_rounded,
-                      size: 14,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+        Container(
+          width: 68,
+          height: 68,
+          decoration: const BoxDecoration(
+              shape: BoxShape.circle, color: Color(0xFFFFEFE2)),
+          child: const Icon(Icons.person_rounded,
+              size: 38, color: AppColors.primary),
         ),
         const SizedBox(width: 16),
-        Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(name,
+              style:
+                  GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(email,
+              style: GoogleFonts.inter(
+                  fontSize: 13, color: AppColors.textSecondary)),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(
+                color: AppColors.primaryLight, borderRadius: AppRadius.small),
+            child: Text('Pelanggan',
                 style: GoogleFonts.inter(
-                    fontSize: 18, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(email,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                    fontSize: 13, color: AppColors.textSecondary)),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(
-                  color: AppColors.primaryLight, borderRadius: AppRadius.small),
-              child: Text('Pelanggan',
-                  style: GoogleFonts.inter(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary)),
-            ),
-          ]),
-        ),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary)),
+          ),
+        ]),
       ]),
     );
   }
@@ -797,8 +613,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     );
   }
 
-  Widget _buildMenuItem(IconData icon, String label, VoidCallback onTap,
-      {int badgeCount = 0}) {
+  Widget _buildMenuItem(IconData icon, String label, VoidCallback onTap) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -812,25 +627,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                 child: Text(label,
                     style: GoogleFonts.inter(
                         fontSize: 14, fontWeight: FontWeight.w600))),
-            if (badgeCount > 0) ...[
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.danger,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  badgeCount > 99 ? '99+ belum dibaca' : '$badgeCount belum dibaca',
-                  style: GoogleFonts.inter(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-            ],
             const Icon(Icons.chevron_right_rounded,
                 size: 20, color: AppColors.textMuted),
           ]),

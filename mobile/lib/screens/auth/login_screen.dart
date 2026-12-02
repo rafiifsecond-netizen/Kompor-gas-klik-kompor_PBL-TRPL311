@@ -48,15 +48,9 @@ class _LoginScreenState extends State<LoginScreen> {
         );
         return;
       }
-      String route = AppRoutes.customerHome;
-      if (auth.isTechnician) {
-        final profile = auth.user?.technicianProfile;
-        if (profile != null && profile.isApproved) {
-          route = AppRoutes.technicianDashboard;
-        } else {
-          route = AppRoutes.technicianPending;
-        }
-      }
+      final route = auth.isTechnician
+          ? AppRoutes.technicianDashboard
+          : AppRoutes.customerHome;
       Navigator.pushReplacementNamed(context, route);
     } else {
       AppFeedback.error(context, auth.errorMessage ?? 'Login gagal.');
@@ -214,7 +208,7 @@ class _KlikKomporLogoState extends State<_KlikKomporLogo>
       child: Image.asset(
         'assets/images/logo.png',
         width: 180,
-        height: 180,
+        height: 160,
         fit: BoxFit.contain,
       ),
     );
