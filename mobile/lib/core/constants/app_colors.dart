@@ -43,6 +43,26 @@ class AppColors {
   static const Color info = Color(0xFF3B82F6);
   static const Color infoLight = Color(0xFFDBEAFE);
 
+  // Warna status pesanan (tracking customer & slider teknisi)
+  static const Color statusAllowed = success;             // hijau: diterima & selesai
+  static const Color statusPending = Color(0xFFFDE68A);   // kuning pucat: menunggu
+  static const Color statusOnPending = Color(0xFF854D0E); // ikon/teks di atas kuning
+  static const Color statusDenied = danger;               // merah: ditolak/dibatalkan
+
+  /// Warna status dari nilai status backend.
+  static Color statusColor(String? status) {
+    switch (status) {
+      case 'pending':
+        return statusPending;
+      case 'cancelled':
+      case 'canceled':
+      case 'rejected':
+        return statusDenied;
+      default: // accepted, on_the_way, arrived, in_progress, completed
+        return statusAllowed;
+    }
+  }
+
   // Star Rating
   static const Color star = Color(0xFFFFB800);
 
