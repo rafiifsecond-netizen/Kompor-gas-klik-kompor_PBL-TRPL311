@@ -312,7 +312,8 @@ class _CustomerOrderTrackingScreenState
                         if (statusStr != 'cancelled') ...[
                           _buildTimeline(
                               activeStep: activeStep,
-                              hasTechnician: hasTechnician),
+                              hasTechnician: hasTechnician,
+                              status: statusStr),
                           const SizedBox(height: 16),
                         ],
 
@@ -1428,7 +1429,13 @@ class _CustomerOrderTrackingScreenState
   }
 
   Widget _buildTimeline(
-      {required int activeStep, required bool hasTechnician}) {
+      {required int activeStep,
+      required bool hasTechnician,
+      required String status}) {
+    // Hijau = diterima/selesai, kuning pucat = menunggu (pending).
+    final stepColor = AppColors.statusColor(status);
+    final onStepColor =
+        status == 'pending' ? AppColors.statusOnPending : Colors.white;
     final steps = [
       'Mencari Teknisi',
       'Pesanan Diterima',
@@ -1466,13 +1473,12 @@ class _CustomerOrderTrackingScreenState
                       height: 24,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color:
-                            isDone ? AppColors.primary : AppColors.chipInactive,
+                        color: isDone ? stepColor : AppColors.chipInactive,
                       ),
                       child: Icon(
                         isDone ? Icons.check_rounded : Icons.circle_outlined,
                         size: 14,
-                        color: isDone ? Colors.white : AppColors.textMuted,
+                        color: isDone ? onStepColor : AppColors.textMuted,
                       ),
                     ),
                     if (!isLast)
@@ -1480,7 +1486,7 @@ class _CustomerOrderTrackingScreenState
                         width: 2,
                         height: 28,
                         color: idx < activeStep
-                            ? AppColors.primary
+                            ? stepColor
                             : AppColors.chipInactive,
                       ),
                   ],
