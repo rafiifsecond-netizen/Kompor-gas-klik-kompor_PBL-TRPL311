@@ -71,6 +71,20 @@ class _TechnicianOrderDetailScreenState
         _ => 0,
       };
 
+  // Warna status pesanan: hijau (diterima/selesai), kuning pucat (menunggu),
+  // merah (dibatalkan/ditolak). Lihat AppColors.statusColor.
+  String? get _statusValue => _order['status'] as String?;
+  Color get _statusColor => AppColors.statusColor(_statusValue);
+  Color get _onStatusColor =>
+      _statusValue == 'pending' ? AppColors.statusOnPending : Colors.white;
+  Color get _statusTextColor =>
+      _statusValue == 'pending' ? AppColors.statusOnPending : _statusColor;
+  Color get _statusLightColor => switch (_statusValue) {
+        'pending' => AppColors.warningLight,
+        'cancelled' || 'canceled' || 'rejected' => AppColors.dangerLight,
+        _ => AppColors.successLight,
+      };
+
   Future<void> _loadOrderData() async {
     final id = _orderId;
     if (id == null) return;
@@ -656,9 +670,7 @@ class _TechnicianOrderDetailScreenState
                 style: GoogleFonts.inter(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w800,
-                  color: _stage == _stages.length - 1
-                      ? const Color(0xFF16A34A)
-                      : AppColors.primary,
+                  color: _statusTextColor,
                 ),
               ),
               Text(
@@ -685,7 +697,7 @@ class _TechnicianOrderDetailScreenState
                             child: Container(
                               height: 3,
                               color: i <= _stage
-                                  ? AppColors.primary
+                                  ? _statusColor
                                   : AppColors.chipInactive,
                             ),
                           ),
@@ -695,13 +707,13 @@ class _TechnicianOrderDetailScreenState
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: done
-                                ? AppColors.primary
+                                ? _statusColor
                                 : AppColors.chipInactive,
                           ),
                           child: Icon(
                             done ? Icons.check_rounded : Icons.circle,
                             size: done ? 14 : 6,
-                            color: done ? Colors.white : AppColors.textMuted,
+                            color: done ? _onStatusColor : AppColors.textMuted,
                           ),
                         ),
                         if (i < shortLabels.length - 1)
@@ -709,7 +721,7 @@ class _TechnicianOrderDetailScreenState
                             child: Container(
                               height: 3,
                               color: i < _stage
-                                  ? AppColors.primary
+                                  ? _statusColor
                                   : AppColors.chipInactive,
                             ),
                           ),
@@ -793,9 +805,7 @@ class _TechnicianOrderDetailScreenState
                   isCompleted
                       ? Icons.check_circle_rounded
                       : Icons.local_shipping_rounded,
-                  color: isCompleted
-                      ? const Color(0xFF16A34A)
-                      : AppColors.primary,
+                  color: _statusColor,
                   size: 20,
                 ),
                 const SizedBox(width: 8),
@@ -805,9 +815,7 @@ class _TechnicianOrderDetailScreenState
                     style: GoogleFonts.inter(
                       fontWeight: FontWeight.w800,
                       fontSize: 13.5,
-                      color: isCompleted
-                          ? const Color(0xFF16A34A)
-                          : Colors.black87,
+                      color: isCompleted ? AppColors.statusAllowed : Colors.black87,
                     ),
                   ),
                 ),
@@ -815,17 +823,13 @@ class _TechnicianOrderDetailScreenState
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: isCompleted
-                        ? Colors.green.shade50
-                        : AppColors.primaryLight,
+                    color: _statusLightColor,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     '${_stage + 1}/${_stages.length}',
                     style: GoogleFonts.inter(
-                      color: isCompleted
-                          ? const Color(0xFF16A34A)
-                          : AppColors.primary,
+                      color: _statusTextColor,
                       fontWeight: FontWeight.w700,
                       fontSize: 11.5,
                     ),
@@ -845,9 +849,7 @@ class _TechnicianOrderDetailScreenState
                 max: (_stages.length - 1).toDouble(),
                 divisions: _stages.length - 1,
                 label: _stages[_sliderPreview.round().clamp(0, _stages.length - 1)],
-                activeColor: isCompleted
-                    ? const Color(0xFF16A34A)
-                    : AppColors.primary,
+                activeColor: _statusColor,
                 onChanged: _updatingStatus || _orderId == null || isCompleted
                     ? null
                     : (value) => setState(() => _sliderPreview = value),
