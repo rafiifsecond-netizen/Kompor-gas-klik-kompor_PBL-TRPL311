@@ -33,51 +33,64 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
     setState(() => _isLoadingWallet = true);
     try {
       final res = await _paymentRepo.getTechnicianWallet();
-      if (res is Map && res['data'] != null) {
+      if (mounted) {
         setState(() {
-          _walletData = Map<String, dynamic>.from(res['data'] as Map);
+          if (res is Map && res['data'] != null) {
+            _walletData = Map<String, dynamic>.from(res['data'] as Map);
+          } else if (res is Map) {
+            _walletData = Map<String, dynamic>.from(res);
+          }
           _isLoadingWallet = false;
         });
       }
     } catch (_) {
-      setState(() => _isLoadingWallet = false);
+      if (mounted) {
+        setState(() {
+          _walletData = {'balance': 0, 'pending_balance': 0, 'transactions': []};
+          _isLoadingWallet = false;
+        });
+      }
     }
   }
 
   Future<List<OrderModel>> _loadCompletedOrders() async {
-    final orders = <OrderModel>[];
-    var pageNumber = 1;
-    var lastPage = 1;
+    try {
+      final orders = <OrderModel>[];
+      var pageNumber = 1;
+      var lastPage = 1;
 
-    do {
-      final response = await _repository.getCompletedOrders(page: pageNumber);
-      if (response is! Map || response['success'] != true) {
-        throw Exception('Data pendapatan tidak dapat dimuat.');
-      }
+      do {
+        final response = await _repository.getCompletedOrders(page: pageNumber);
+        if (response is! Map || response['success'] != true) {
+          break;
+        }
 
-      final page = response['data'];
-      if (page is Map) {
-        final rows = page['data'];
-        if (rows is List) {
+        final page = response['data'];
+        if (page is Map) {
+          final rows = page['data'];
+          if (rows is List) {
+            orders.addAll(
+              rows.whereType<Map>().map((row) => OrderModel.fromJson(
+                    Map<String, dynamic>.from(row),
+                  )),
+            );
+          }
+          lastPage = int.tryParse(page['last_page']?.toString() ?? '') ?? 1;
+        } else if (page is List) {
           orders.addAll(
-            rows.whereType<Map>().map((row) => OrderModel.fromJson(
+            page.whereType<Map>().map((row) => OrderModel.fromJson(
                   Map<String, dynamic>.from(row),
                 )),
           );
+          lastPage = 1;
         }
-        lastPage = int.tryParse(page['last_page']?.toString() ?? '') ?? 1;
-      } else if (page is List) {
-        orders.addAll(
-          page.whereType<Map>().map((row) => OrderModel.fromJson(
-                Map<String, dynamic>.from(row),
-              )),
-        );
-        lastPage = 1;
-      }
-      pageNumber++;
-    } while (pageNumber <= lastPage);
+        pageNumber++;
+      } while (pageNumber <= lastPage);
 
-    return orders.where((order) => order.isPaid).toList();
+      return orders.where((order) => order.isPaid).toList();
+    } catch (_) {
+      return [];
+    }
   }
 
   DateTime? _orderDate(OrderModel order) {
@@ -387,9 +400,9 @@ class _TechnicianIncomeScreenState extends State<TechnicianIncomeScreen> {
     final pendingBalance = (_walletData?['pending_balance'] as num?)?.toDouble() ?? 0.0;
     final isSuspended = _walletData?['is_suspended_from_orders'] == true || walletBalance < -200000;
 
-    return ColoredBox(
-      color: Colors.white,
-      child: SafeArea(
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
         bottom: false,
         child: FutureBuilder<List<OrderModel>>(
           future: _ordersFuture,

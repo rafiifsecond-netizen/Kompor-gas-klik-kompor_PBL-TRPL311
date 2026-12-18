@@ -1,7 +1,6 @@
 class AppRoutes {
   // Splash & Auth
   static const String splash = '/';
-  static const String landing = '/landing';
   static const String login = '/login';
   static const String register = '/register';
   static const String forgotPassword = '/forgot-password';

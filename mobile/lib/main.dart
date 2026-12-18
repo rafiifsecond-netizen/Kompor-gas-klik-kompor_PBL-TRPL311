@@ -29,12 +29,11 @@ class KlikKomporApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'KlikKompor',
       theme: AppTheme.lightTheme,
-      // Halaman pertama: Landing Page
-      // Alur: Landing → (Mulai) → Login → (Belum punya akun?) → Register
-      initialRoute: AppRoutes.landing,
+      // Halaman pertama: Splash Screen
+      initialRoute: AppRoutes.splash,
       onGenerateInitialRoutes: (_) => [
         RouteGenerator.generateRoute(
-          const RouteSettings(name: AppRoutes.landing),
+          const RouteSettings(name: AppRoutes.splash),
         ),
       ],
       onGenerateRoute: RouteGenerator.generateRoute,

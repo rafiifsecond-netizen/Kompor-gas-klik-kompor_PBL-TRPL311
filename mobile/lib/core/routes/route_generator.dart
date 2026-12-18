@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'route_args.dart';
 import '../../screens/auth/forgot_password_screen.dart';
-import '../../screens/auth/landing_screen.dart';
 import '../../screens/auth/login_screen.dart';
 import '../../screens/auth/register_screen.dart';
 import '../../screens/auth/splash_screen.dart';
@@ -61,9 +60,6 @@ class RouteGenerator {
     switch (settings.name) {
       case AppRoutes.splash:
         return _fadeRoute(const SplashScreen(), settings);
-
-      case AppRoutes.landing:
-        return _fadeRoute(const LandingScreen(), settings);
 
       case AppRoutes.login:
         return _fadeRoute(const LoginScreen(), settings);

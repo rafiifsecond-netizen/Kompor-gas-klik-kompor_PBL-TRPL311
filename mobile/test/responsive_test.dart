@@ -25,7 +25,6 @@ const _sizes = <({String label, Size size})>[
 
 const _screens = <_ResponsiveCase>[
   _ResponsiveCase('Splash', AppRoutes.splash),
-  _ResponsiveCase('Landing', AppRoutes.landing),
   _ResponsiveCase('Login', AppRoutes.login),
   _ResponsiveCase('Register', AppRoutes.register),
   _ResponsiveCase('Home pelanggan', AppRoutes.customerHome),
